@@ -5,9 +5,10 @@ import { getClassById, getTeacherById } from '@/firebase/teachersUtils';
 import { Class, Teacher, AttendanceRecord } from '@/firebase/interfaces/user.interface';
 import { getCachedUser } from '@/lib/utils';
 import GlobalLoader from '@/components/ui/global-loader';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { BookOpen, Users, User, PercentIcon } from 'lucide-react';
+import { BookOpen, Users, User, PercentIcon, AlertCircle } from 'lucide-react';
 
 type ClassCard = {
   cls: Class;
@@ -27,13 +28,19 @@ function AttendanceRing({ rate }: { rate: number }) {
 
 export default function StudentClasses() {
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [classCards, setClassCards] = useState<ClassCard[]>([]);
 
   useEffect(() => {
     const init = async () => {
       const cached = getCachedUser();
-      if (!cached?.id) return;
+      if (!cached?.id) {
+        setError('We could not find your account details. Please log in again.');
+        setLoading(false);
+        return;
+      }
       setLoading(true);
+      setError(null);
       try {
         const [stud, allRecs] = await Promise.all([
           getStudentById(cached.id),
@@ -55,6 +62,9 @@ export default function StudentClasses() {
         );
 
         setClassCards(cards.filter(Boolean) as ClassCard[]);
+      } catch (err) {
+        console.error('Error loading your classes:', err);
+        setError('Could not load your classes. Please try again later.');
       } finally {
         setLoading(false);
       }
@@ -63,6 +73,18 @@ export default function StudentClasses() {
   }, []);
 
   if (loading) return <GlobalLoader show />;
+
+  if (error) {
+    return (
+      <div className="p-4 sm:p-6">
+        <Alert variant="destructive">
+          <AlertCircle className="h-4 w-4" />
+          <AlertTitle>Something went wrong</AlertTitle>
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      </div>
+    );
+  }
 
   return (
     <div className="p-4 sm:p-6 space-y-6">

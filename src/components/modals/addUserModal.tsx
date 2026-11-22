@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import {
   Dialog,
   DialogTrigger,
@@ -37,7 +37,8 @@ export type GenericFormModalProps = {
   trigger?: React.ReactNode; // element that opens the dialog
   fields: Field[];
   initialValues?: Record<string, string>;
-  onSubmit: (values: Record<string, string>) => Promise<void> | void;
+  /** Throw, or resolve to `false`, to keep the dialog open (values are preserved). */
+  onSubmit: (values: Record<string, string>) => Promise<boolean | void> | boolean | void;
   submitLabel?: string;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -58,14 +59,33 @@ const   AddUserModal: React.FC<GenericFormModalProps> = ({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Works both controlled (`open` + `onOpenChange`) and uncontrolled (trigger only).
+  const isControlled = open !== undefined;
+  const [internalOpen, setInternalOpen] = useState(false);
+  const isOpen = isControlled ? open : internalOpen;
+
+  const setOpen = (next: boolean) => {
+    if (!isControlled) setInternalOpen(next);
+    onOpenChange?.(next);
+  };
+
+  // Callers often build `fields` / `initialValues` inline, so their identity changes on every
+  // parent render. Read the latest values through a ref and only reset the form when the dialog
+  // opens (or when the actual field names / initial values change), never on a plain re-render.
+  const latest = useRef({ fields, initialValues });
+  latest.current = { fields, initialValues };
+  const fieldKey = fields.map((f) => f.name).join("|");
+  const initialKey = JSON.stringify(initialValues);
+
   useEffect(() => {
-  const base: Record<string, string> = {};
-    fields.forEach((f) => {
-      base[f.name] = initialValues[f.name] ?? "";
+    if (!isOpen) return;
+    const base: Record<string, string> = {};
+    latest.current.fields.forEach((f) => {
+      base[f.name] = latest.current.initialValues[f.name] ?? "";
     });
     setValues(base);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fields, JSON.stringify(initialValues)]);
+    setError(null);
+  }, [isOpen, fieldKey, initialKey]);
 
   const handleChange = (name: string, v: string) => {
     setValues((s) => ({ ...s, [name]: v }));
@@ -83,9 +103,8 @@ const   AddUserModal: React.FC<GenericFormModalProps> = ({
 
     try {
       setLoading(true);
-      await onSubmit(values);
-      // close handled by parent via onOpenChange if provided
-      onOpenChange?.(false);
+      const result = await onSubmit(values);
+      if (result !== false) setOpen(false);
     } catch (err: unknown) {
       setError((err as Error)?.message || "Failed to save");
     } finally {
@@ -94,7 +113,7 @@ const   AddUserModal: React.FC<GenericFormModalProps> = ({
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={isOpen} onOpenChange={setOpen}>
       {open === undefined && (
         trigger ? (
           <DialogTrigger asChild>{trigger}</DialogTrigger>
@@ -108,9 +127,9 @@ const   AddUserModal: React.FC<GenericFormModalProps> = ({
       <DialogContent className="sm:max-w-[640px]">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
-          {description ? (
-            <DialogDescription>{description}</DialogDescription>
-          ) : null}
+          <DialogDescription className={description ? undefined : "sr-only"}>
+            {description || "Fill in the details below."}
+          </DialogDescription>
         </DialogHeader>
 
         <div className="grid gap-4 py-2">
@@ -127,7 +146,7 @@ const   AddUserModal: React.FC<GenericFormModalProps> = ({
                 />
               ) : f.type === "select" ? (
                 <Select value={values[f.name] ?? ""} onValueChange={(v) => handleChange(f.name, v)}>
-                  <SelectTrigger className="w-full">
+                  <SelectTrigger id={f.name} className="w-full">
                     <SelectValue placeholder={f.placeholder || "Select an option"} />
                   </SelectTrigger>
                   <SelectContent>
@@ -155,14 +174,14 @@ const   AddUserModal: React.FC<GenericFormModalProps> = ({
           ))}
         </div>
 
-        {error ? <p className="text-sm text-destructive">{error}</p> : null}
+        {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
 
         <DialogFooter>
           <div className="flex gap-2">
             <DialogClose asChild>
-              <Button variant="outline">Cancel</Button>
+              <Button type="button" variant="outline">Cancel</Button>
             </DialogClose>
-            <Button onClick={handleSubmit} disabled={loading}>
+            <Button type="button" onClick={handleSubmit} disabled={loading}>
               {loading ? "Saving..." : submitLabel}
             </Button>
           </div>

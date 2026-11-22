@@ -2,14 +2,16 @@ import { useEffect, useState, useMemo } from 'react';
 import { getAllAttendanceForStudent } from '@/firebase/AttendanceUtils';
 import { AttendanceRecord } from '@/firebase/interfaces/user.interface';
 import { getCachedUser } from '@/lib/utils';
+import { parseDateKey } from '@/lib/date';
 import GlobalLoader from '@/components/ui/global-loader';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table';
 import { Button } from '@/components/ui/button';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronLeft, ChevronRight, AlertCircle } from 'lucide-react';
 
 const STATUS_COLORS: Record<string, string> = {
   Present: 'bg-green-500/10 text-green-400 border-green-500/20',
@@ -27,6 +29,7 @@ const PAGE_SIZE = 20;
 
 export default function StudentAttendanceHistory() {
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [attendance, setAttendance] = useState<AttendanceRecord[]>([]);
   const [monthFilter, setMonthFilter] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<string>('all');
@@ -35,11 +38,19 @@ export default function StudentAttendanceHistory() {
   useEffect(() => {
     const init = async () => {
       const cached = getCachedUser();
-      if (!cached?.id) return;
+      if (!cached?.id) {
+        setError('We could not find your account details. Please log in again.');
+        setLoading(false);
+        return;
+      }
       setLoading(true);
+      setError(null);
       try {
         const recs = await getAllAttendanceForStudent(cached.id);
         setAttendance(recs.sort((a, b) => b.date.localeCompare(a.date)));
+      } catch (err) {
+        console.error('Error loading your attendance history:', err);
+        setError('Could not load your attendance history. Please try again later.');
       } finally {
         setLoading(false);
       }
@@ -51,7 +62,7 @@ export default function StudentAttendanceHistory() {
   const monthOptions = useMemo(() => {
     const seen = new Set<string>();
     attendance.forEach(r => {
-      const d = new Date(r.date);
+      const d = parseDateKey(r.date);
       seen.add(`${d.getFullYear()}-${d.getMonth()}`);
     });
     return Array.from(seen)
@@ -64,7 +75,7 @@ export default function StudentAttendanceHistory() {
 
   const filtered = useMemo(() => {
     return attendance.filter(r => {
-      const d = new Date(r.date);
+      const d = parseDateKey(r.date);
       const monthKey = `${d.getFullYear()}-${d.getMonth()}`;
       if (monthFilter !== 'all' && monthKey !== monthFilter) return false;
       if (statusFilter !== 'all' && r.status !== statusFilter) return false;
@@ -81,6 +92,18 @@ export default function StudentAttendanceHistory() {
   const handleStatusChange = (v: string) => { setStatusFilter(v); setPage(1); };
 
   if (loading) return <GlobalLoader show />;
+
+  if (error) {
+    return (
+      <div className="p-4 sm:p-6">
+        <Alert variant="destructive">
+          <AlertCircle className="h-4 w-4" />
+          <AlertTitle>Something went wrong</AlertTitle>
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      </div>
+    );
+  }
 
   return (
     <div className="p-4 sm:p-6 space-y-6">
@@ -134,7 +157,7 @@ export default function StudentAttendanceHistory() {
               <TableBody>
                 {paginated.length > 0 ? (
                   paginated.map((r, i) => {
-                    const d = new Date(r.date);
+                    const d = parseDateKey(r.date);
                     const dayName = d.toLocaleDateString('en-US', { weekday: 'long' });
                     const dateStr = d.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
                     return (

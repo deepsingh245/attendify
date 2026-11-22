@@ -82,7 +82,7 @@ export const TeachersList: React.FC = () => {
                 userName: values.name,
                 email: values.email,
                 subject: values.subject,
-                password: 'teacher123', // Default password
+                password: values.password,
                 classes: [],
             });
             successToast('Teacher added successfully!');
@@ -96,16 +96,19 @@ export const TeachersList: React.FC = () => {
             } else {
                 dangerToast('An unexpected error occurred while adding a teacher.');
             }
+            // Re-throw so the modal stays open with the entered values and shows the error.
+            throw error;
         } finally {
             setLoading(false);
         }
     };
 
-    const teacherFields: Field[] = [
+    const teacherFields: Field[] = useMemo(() => [
         { name: "name", label: "Name", required: true },
         { name: "email", label: "Email", type: "email", required: true },
+        { name: "password", label: "Temporary password (min 6 characters)", type: "password", required: true },
         { name: "subject", label: "Subject", required: true, type: "select", options: subjects.slice(1).map(s => ({label: s, value: s})) },
-    ];
+    ], []);
 
     return (
         <div className="p-4 sm:p-6 space-y-6">
@@ -113,8 +116,8 @@ export const TeachersList: React.FC = () => {
             {/* Page Header */}
             <header className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
                 <div>
-                    <h1 className="text-2xl md:text-3xl font-bold tracking-tight text-white">Teachers</h1>
-                    <p className="text-sm text-slate-400 mt-1">
+                    <h1 className="text-2xl md:text-3xl font-bold tracking-tight text-foreground">Teachers</h1>
+                    <p className="text-sm text-muted-foreground mt-1">
                         {allTeachers.length} staff members across {allTeachers.reduce((acc, t) => acc + t.classes.length, 0)} classes · Academic Year 2025–26
                     </p>
                 </div>
@@ -140,9 +143,10 @@ export const TeachersList: React.FC = () => {
             {/* Filters */}
             <div className="flex flex-col sm:flex-row gap-4">
                 <div className="relative flex-grow">
-                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" />
+                    <Search aria-hidden="true" className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
                     <Input 
                         placeholder="Search teachers..."
+                        aria-label="Search teachers"
                         className="pl-10"
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
@@ -163,11 +167,31 @@ export const TeachersList: React.FC = () => {
             </div>
             
             {/* Teachers Grid */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-                {filteredTeachers.map(teacher => (
-                    <TeacherCard key={teacher.id} teacher={teacher} />
-                ))}
-            </div>
+            {!loading && filteredTeachers.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-border bg-card py-12 px-4 text-center">
+                    <p className="text-muted-foreground">
+                        {allTeachers.length === 0
+                            ? 'No teachers yet. Use "Add Teacher" to add one.'
+                            : searchQuery
+                                ? `No teachers match "${searchQuery}".`
+                                : 'No teachers match the selected subject.'}
+                    </p>
+                    {allTeachers.length > 0 && (
+                        <Button
+                            variant="link"
+                            onClick={() => { setSearchQuery(''); setActiveFilter('All'); }}
+                        >
+                            Clear filters
+                        </Button>
+                    )}
+                </div>
+            ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+                    {filteredTeachers.map(teacher => (
+                        <TeacherCard key={teacher.id} teacher={teacher} />
+                    ))}
+                </div>
+            )}
         </div>
     );
 };

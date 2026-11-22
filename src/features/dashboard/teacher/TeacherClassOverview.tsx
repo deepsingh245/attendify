@@ -106,15 +106,16 @@ export default function TeacherClassOverview() {
             size="icon"
             className="shrink-0"
             onClick={() => navigate(-1)}
+            aria-label="Go back"
           >
-            <ArrowLeft className="w-4 h-4" />
+            <ArrowLeft className="w-4 h-4" aria-hidden="true" />
           </Button>
           <div className="min-w-0">
             <h1 className="text-xl sm:text-2xl font-bold text-foreground truncate">
               {cls.className}
             </h1>
             {teacher?.subject && (
-              <Badge variant="secondary" className="mt-1 text-xs bg-slate-800">
+              <Badge variant="secondary" className="mt-1 text-xs">
                 {teacher.subject}
               </Badge>
             )}
@@ -160,7 +161,7 @@ export default function TeacherClassOverview() {
       {/* Class Info */}
       <Card className="bg-card border-border">
         <CardHeader>
-          <CardTitle className="text-white text-base">Class Details</CardTitle>
+          <CardTitle className="text-foreground text-base">Class Details</CardTitle>
         </CardHeader>
         <CardContent className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-sm">
           <div>
@@ -182,26 +183,27 @@ export default function TeacherClassOverview() {
       <Card className="bg-card border-border">
         <CardHeader className="flex flex-col sm:flex-row sm:items-center gap-3">
           <div className="flex-1 min-w-0">
-            <CardTitle className="text-white text-base">Student Roster</CardTitle>
+            <CardTitle className="text-foreground text-base">Student Roster</CardTitle>
             <CardDescription className="text-muted-foreground">
               {students.length} students enrolled
             </CardDescription>
           </div>
           <div className="relative w-full sm:w-60">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+            <Search aria-hidden="true" className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
             <Input
               placeholder="Search by name, email…"
+              aria-label="Search students"
               value={searchQuery}
               onChange={e => setSearchQuery(e.target.value)}
-              className="pl-9 bg-muted/50 border-slate-700 w-full"
+              className="pl-9 bg-muted/50 border-border w-full"
             />
           </div>
         </CardHeader>
         <CardContent>
-          <div className="rounded-md border border-slate-800 overflow-x-auto">
+          <div className="rounded-md border border-border overflow-x-auto">
             <Table>
               <TableHeader className="bg-muted/50">
-                <TableRow className="border-slate-800 hover:bg-transparent">
+                <TableRow className="border-border hover:bg-transparent">
                   <TableHead className="w-16">Roll</TableHead>
                   <TableHead>Student</TableHead>
                   <TableHead className="hidden sm:table-cell">Email</TableHead>
@@ -216,7 +218,7 @@ export default function TeacherClassOverview() {
                       key={student.id}
                       className="border-border/50 hover:bg-muted/30"
                     >
-                      <TableCell className="text-slate-300 font-medium">
+                      <TableCell className="text-foreground/80 font-medium">
                         {student.rollNo}
                       </TableCell>
                       <TableCell>

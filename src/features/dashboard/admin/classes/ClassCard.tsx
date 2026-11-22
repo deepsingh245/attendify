@@ -41,7 +41,7 @@ export const ClassCard: React.FC<ClassCardProps> = ({ classData }) => {
                     {getInitials(classData.className)}
                 </div>
                 <div>
-                    <h3 className="font-semibold text-base text-white">{classData.className}</h3>
+                    <h3 className="font-semibold text-base text-foreground">{classData.className}</h3>
                     <Badge variant="outline" className="text-xs mt-1 bg-slate-800/60 border-slate-700/60">{classData.id}</Badge>
                 </div>
             </div>
@@ -53,11 +53,11 @@ export const ClassCard: React.FC<ClassCardProps> = ({ classData }) => {
         {/* Details */}
         <div className="grid grid-cols-2 gap-4 text-sm">
             <div>
-                <div className="text-xs text-slate-400">Assigned Teacher</div>
+                <div className="text-xs text-muted-foreground">Assigned Teacher</div>
                 <div className="font-medium">{classData.teacher?.userName || 'Unassigned'}</div>
             </div>
              <div>
-                <div className="text-xs text-slate-400">Room</div>
+                <div className="text-xs text-muted-foreground">Room</div>
                 <div className="font-medium">{classData.room}</div>
             </div>
         </div>
@@ -65,7 +65,7 @@ export const ClassCard: React.FC<ClassCardProps> = ({ classData }) => {
         {/* Attendance Rate */}
         <div className="space-y-2">
             <div className="flex justify-between items-end">
-                <div className="text-xs text-slate-400">Attendance Rate</div>
+                <div className="text-xs text-muted-foreground">Attendance Rate</div>
                 <div className="flex items-center gap-2">
                     <span className="font-bold text-lg">{classData.attRate}%</span>
                     <Badge variant="outline" className={cn("text-xs", statusStyles[classData.status])}>
@@ -84,8 +84,8 @@ export const ClassCard: React.FC<ClassCardProps> = ({ classData }) => {
         {/* Footer */}
         <div className="flex items-center justify-between mt-2">
             <Button variant="outline" className="flex-grow" onClick={() => navigate(`/admin/classes/${classData.id}`)}>View Details</Button>
-            <Button variant="ghost" size="icon" className="w-10 h-10 ml-2">
-                <Edit className="w-4 h-4"/>
+            <Button variant="ghost" size="icon" className="w-10 h-10 ml-2" aria-label={`Edit ${classData.className}`}>
+                <Edit className="w-4 h-4" aria-hidden="true"/>
             </Button>
         </div>
     </Card>

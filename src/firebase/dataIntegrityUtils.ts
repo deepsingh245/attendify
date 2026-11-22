@@ -35,7 +35,7 @@ export async function runDataIntegrityFix(): Promise<IntegrityReport> {
     getAllAttendance(),
   ]);
 
-  const studentMap = new Map<string, Student>(allStudents.map(s => [s.id, s]));
+
   const teacherMap = new Map<string, Teacher>(allTeachers.map(t => [t.id, t]));
   const classMap = new Map<string, Class>(allClasses.map(c => [c.id, c]));
 

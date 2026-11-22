@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState, useRef } from "react";
+import { useCallback, useEffect, useMemo, useState, useRef } from "react";
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
-import { AttendanceRecord, Class as ClassInterface, Student, Teacher } from "@/firebase/interfaces/user.interface";
+import { AttendanceRecord, Class as ClassInterface, Student } from "@/firebase/interfaces/user.interface";
 import GenericTable, { Column } from '@/components/shared/GenericTable';
 import { useParams, useBlocker } from "react-router-dom";
 import { Button } from "@/components/ui/button";
@@ -14,6 +14,9 @@ import { getStudentsInClass } from "@/firebase/studentUtils";
 import { getAttendanceForClassOnDate, markAttendanceForMultipleStudents } from "@/firebase/AttendanceUtils";
 import GlobalLoader from "@/components/ui/global-loader";
 import StatCard from "@/components/shared/StatCard";
+import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
+import { dangerToast, getCachedUser, successToast } from "@/lib/utils";
+import { toDateKey } from "@/lib/date";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -24,6 +27,8 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+
+const STATUS_ACTION_LABEL = { Present: 'present', Absent: 'absent', Leave: 'on leave' } as const;
 
 type ClassTableRow = {
   id: string;
@@ -38,12 +43,13 @@ const ClassDetail = () => {
   const { id } = useParams<{ id: string }>();
   const classId = id;
 
-  const [teacher, setTeacher] = useState<Teacher | null>(null);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [, setClassData] = useState<ClassInterface>({} as ClassInterface);
   const [manualAttendanceOpen, setManualAttendanceOpen] = useState<boolean>(true);
 
   const [studentsInClass, setStudentsInClass] = useState<Student[]>([]);
-  const [todayKey] = useState<string>(() => new Date().toISOString().slice(0, 10));
+  const [todayKey] = useState<string>(() => toDateKey());
   const [tableRows, setTableRows] = useState<ClassTableRow[]>([]);
 
   const [totalStudents, setTotalStudents] = useState<number>(0);
@@ -52,7 +58,7 @@ const ClassDetail = () => {
   const [onLeaveToday, setOnLeaveToday] = useState<number>(0);
 
   const [saving, setSaving] = useState<boolean>(false);
-  const [showSaveButton, setShowSaveButton] = useState<boolean>(false);
+  // Unsaved changes only: records whose status differs from what is already saved today.
   const [attendanceRecords, setAttendanceRecords] = useState<AttendanceRecord[]>([]);
   const [attendanceStats, setAttendanceStats] = useState<AttendanceRecord[]>([]);
 
@@ -62,33 +68,66 @@ const ClassDetail = () => {
 
   const faceRecognitionRef = useRef<FaceRecognitionRef>(null);
 
-  // Hardcoded teacher ID kept as-is from original
-  const teacherId = "T001";
+  const hasUnsavedChanges = attendanceRecords.length > 0;
 
   // ─── Data fetching ────────────────────────────────────────────────────────
 
   useEffect(() => {
-    const fetchTeacherData = async () => {
-      const teachersData = await getTeacherById(teacherId);
-      if (teachersData) setTeacher(teachersData);
-
-      const classInfo = await getClassById(classId!);
-      if (classInfo) setClassData(classInfo);
-
-      const students = await getStudentsInClass(classId!);
-      setStudentsInClass(students ?? []);
-      setTotalStudents(students?.length ?? 0);
+    let cancelled = false;
+    const fetchClassData = async () => {
+      setLoading(true);
+      setLoadError(null);
+      // Signed-in teacher (appRoutes caches the teacher doc keyed by auth uid).
+      const teacherId = getCachedUser()?.id;
+      if (!teacherId || !classId) {
+        setLoadError(!teacherId ? "Your session has expired. Please sign in again." : "No class was selected.");
+        setLoading(false);
+        return;
+      }
+      try {
+        const [teacherData, classInfo, students] = await Promise.all([
+          getTeacherById(teacherId),
+          getClassById(classId),
+          getStudentsInClass(classId),
+        ]);
+        if (cancelled) return;
+        if (!teacherData) {
+          setLoadError("Your teacher profile could not be found.");
+          return;
+        }
+        if (!classInfo) {
+          setLoadError("This class could not be found.");
+          return;
+        }
+        setClassData(classInfo);
+        setStudentsInClass(students ?? []);
+        setTotalStudents(students?.length ?? 0);
+      } catch (error) {
+        console.error('Error loading class details:', error);
+        if (!cancelled) setLoadError("Couldn't load class details. Please try again.");
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
     };
-    fetchTeacherData();
+    fetchClassData();
+    return () => {
+      cancelled = true;
+    };
   }, [classId]);
 
+  const loadStats = useCallback(async () => {
+    if (!classId) return;
+    try {
+      setAttendanceStats(await getAttendanceForClassOnDate(classId, todayKey));
+    } catch (error) {
+      console.error("Error loading today's attendance:", error);
+      dangerToast("Couldn't load today's attendance.");
+    }
+  }, [classId, todayKey]);
+
   useEffect(() => {
-    const fetchStats = async () => {
-      const stats = (await getAttendanceForClassOnDate(classId!, Date.now())) as AttendanceRecord[];
-      setAttendanceStats(stats);
-    };
-    fetchStats();
-  }, [classId, todayKey, studentsInClass]);
+    loadStats();
+  }, [loadStats]);
 
   // ─── Derived totals (local + Firebase merged) ─────────────────────────────
 
@@ -132,55 +171,70 @@ const ClassDetail = () => {
   // Browser close / refresh guard
   useEffect(() => {
     const handler = (e: BeforeUnloadEvent) => {
-      if (showSaveButton) {
+      if (hasUnsavedChanges) {
         e.preventDefault();
         e.returnValue = '';
       }
     };
     window.addEventListener('beforeunload', handler);
     return () => window.removeEventListener('beforeunload', handler);
-  }, [showSaveButton]);
+  }, [hasUnsavedChanges]);
 
   // In-app navigation guard
   const blocker = useBlocker(
     ({ currentLocation, nextLocation }) =>
-      showSaveButton && currentLocation.pathname !== nextLocation.pathname
+      hasUnsavedChanges && currentLocation.pathname !== nextLocation.pathname
   );
 
   // ─── Attendance handlers ──────────────────────────────────────────────────
 
+  // Shared by manual save and face-recognition submit (onRecognize merges into attendanceRecords).
   const saveAttendance = useCallback(async () => {
+    const toSave = attendanceRecords;
+    if (toSave.length === 0) {
+      successToast('Attendance is already up to date.');
+      return;
+    }
     try {
       setSaving(true);
-      const map = attendanceRecords.reduce(
-        (acc: Record<string, AttendanceRecord>, r) => {
-          acc[`${r.studentId}|${r.date}`] = r;
-          return acc;
-        },
-        {}
-      );
-      await markAttendanceForMultipleStudents(Object.values(map));
-      setAttendanceRecords([]);
-      setShowSaveButton(false);
+      await markAttendanceForMultipleStudents(toSave);
+      // Show the saved statuses straight away and drop only the changes that were saved.
+      setAttendanceStats(prev => {
+        const byStudent = new Map(prev.map(r => [r.studentId, r]));
+        for (const r of toSave) byStudent.set(r.studentId, r);
+        return Array.from(byStudent.values());
+      });
+      setAttendanceRecords(prev => prev.filter(r => !toSave.includes(r)));
+      successToast(`Attendance saved for ${toSave.length} student${toSave.length === 1 ? '' : 's'}.`);
     } catch (error) {
       console.error('Error saving attendance:', error);
+      dangerToast("Couldn't save attendance. Try again.");
     } finally {
       setSaving(false);
     }
   }, [attendanceRecords]);
 
-  const handleAttendanceChange = useCallback(
-    (studentId: string, status: 'Present' | 'Absent' | 'Leave') => {
+  // Records a pending change for each student, skipping any whose status is already saved.
+  const applyStatus = useCallback(
+    (studentIds: string[], status: 'Present' | 'Absent' | 'Leave') => {
+      const savedStatus = new Map(attendanceStats.map(r => [r.studentId, r.status]));
+      const targets = new Set(studentIds);
       setAttendanceRecords(prev => {
-        const map: Record<string, AttendanceRecord> = {};
-        for (const r of prev) map[`${r.studentId}|${r.date}`] = r;
-        for (const r of (attendanceStats ?? [])) map[`${r.studentId}|${r.date}`] = r;
-        map[`${studentId}|${todayKey}`] = { studentId, date: todayKey, status, classId: classId! };
-        setShowSaveButton(true);
-        return Object.values(map);
+        const next = prev.filter(r => !targets.has(r.studentId));
+        for (const studentId of targets) {
+          if (savedStatus.get(studentId) !== status) {
+            next.push({ studentId, classId: classId!, date: todayKey, status });
+          }
+        }
+        return next;
       });
     },
     [attendanceStats, classId, todayKey]
+  );
+
+  const handleAttendanceChange = useCallback(
+    (studentId: string, status: 'Present' | 'Absent' | 'Leave') => applyStatus([studentId], status),
+    [applyStatus]
   );
 
   const onRecognize = useCallback(
@@ -188,18 +242,20 @@ const ClassDetail = () => {
       setRecognizedStudentIds(ids);
       setDetectedFacesCount(detectedCount);
       setUndetectedFacesCount(undetectedCount);
-      setAttendanceRecords(prev => {
-        const map: Record<string, AttendanceRecord> = {};
-        for (const r of prev) map[`${r.studentId}|${r.date}`] = r;
-        for (const r of (attendanceStats ?? [])) map[`${r.studentId}|${r.date}`] = r;
-        for (const id of ids) {
-          map[`${id}|${todayKey}`] = { studentId: id, date: todayKey, status: 'Present', classId: classId! };
-        }
-        setShowSaveButton(true);
-        return Object.values(map);
-      });
+      applyStatus(ids, 'Present');
     },
-    [attendanceStats, classId, todayKey]
+    [applyStatus]
+  );
+
+  const faceStudentsList = useMemo(
+    () =>
+      studentsInClass.map(s => ({
+        id: s.id,
+        name: s.userName || 'Unknown',
+        profilePictureUrl: s.profilePictureUrl,
+        faceImages: s.faceImages,
+      })),
+    [studentsInClass]
   );
 
   // ─── Table helpers ────────────────────────────────────────────────────────
@@ -208,14 +264,18 @@ const ClassDetail = () => {
     attendanceRecords.find(a => a.studentId === studentId && a.date === todayKey)?.status ??
     attendanceStats.find(a => a.studentId === studentId && a.date === todayKey)?.status;
 
-  const AttendanceButton = ({ id: sid, type }: { id: string; type: 'Present' | 'Absent' | 'Leave' }) => {
-    const active = getTodayStatus(sid) === type;
+  // Plain render helper (not a component) so buttons are not remounted on every render.
+  const renderAttendanceButton = (row: ClassTableRow, type: 'Present' | 'Absent' | 'Leave') => {
+    const active = getTodayStatus(row.id) === type;
     return (
       <Button
+        key={type}
         size="sm"
         variant={active ? 'default' : 'outline'}
-        onClick={() => handleAttendanceChange(sid, type)}
+        onClick={() => handleAttendanceChange(row.id, type)}
         className="w-8 h-8 p-0"
+        aria-label={`Mark ${String(row.name ?? 'student')} ${STATUS_ACTION_LABEL[type]}`}
+        aria-pressed={active}
       >
         {type[0]}
       </Button>
@@ -257,9 +317,9 @@ const ClassDetail = () => {
       header: 'Actions',
       render: row => (
         <div className="flex items-center gap-2">
-          <AttendanceButton id={row.id} type="Present" />
-          <AttendanceButton id={row.id} type="Absent" />
-          <AttendanceButton id={row.id} type="Leave" />
+          {renderAttendanceButton(row, 'Present')}
+          {renderAttendanceButton(row, 'Absent')}
+          {renderAttendanceButton(row, 'Leave')}
         </div>
       ),
     },
@@ -267,8 +327,19 @@ const ClassDetail = () => {
 
   // ─── Early return ─────────────────────────────────────────────────────────
 
-  if (!teacher) {
+  if (loading) {
     return <GlobalLoader show message="Fetching class details..." />;
+  }
+
+  if (loadError) {
+    return (
+      <div className="flex flex-1 p-4">
+        <Alert variant="destructive" className="max-w-xl">
+          <AlertTitle>Unable to load class</AlertTitle>
+          <AlertDescription>{loadError}</AlertDescription>
+        </Alert>
+      </div>
+    );
   }
 
   // ─── Render ───────────────────────────────────────────────────────────────
@@ -374,7 +445,7 @@ const ClassDetail = () => {
                 <CardContent className="p-4 pt-0">
                   <FaceRecognition
                     ref={faceRecognitionRef}
-                    studentsList={studentsInClass.map(s => ({ id: s.id, name: s.userName || 'Unknown', profilePictureUrl: s.profilePictureUrl }))}
+                    studentsList={faceStudentsList}
                     onRecognize={onRecognize}
                   />
                 </CardContent>
@@ -400,15 +471,7 @@ const ClassDetail = () => {
                 <Button
                   className="w-full"
                   disabled={recognizedStudentIds.length === 0 || saving}
-                  onClick={() => {
-                    const toMark = recognizedStudentIds.map(sid => ({
-                      studentId: sid,
-                      date: todayKey,
-                      status: 'Present' as const,
-                      classId: classId!,
-                    }));
-                    markAttendanceForMultipleStudents(toMark);
-                  }}
+                  onClick={saveAttendance}
                 >
                   {saving ? <Spinner /> : `Confirm & Submit (${recognizedStudentIds.length})`}
                 </Button>

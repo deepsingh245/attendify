@@ -38,44 +38,44 @@ export const TeacherCard: React.FC<TeacherCardProps> = ({ teacher }) => {
             <AvatarFallback>{getInitials(teacher.userName)}</AvatarFallback>
           </Avatar>
           <div>
-            <h3 className="font-semibold text-base text-white">{teacher.userName}</h3>
+            <h3 className="font-semibold text-base text-foreground">{teacher.userName}</h3>
             <Badge variant="outline" className={cn("text-xs mt-1", subjectColors[teacher.subject] || "bg-slate-500/10 text-slate-400 border-slate-500/20")}>
               {teacher.subject}
             </Badge>
           </div>
         </div>
-        <Button variant="ghost" size="icon" className="w-8 h-8">
-            <MoreVertical className="w-4 h-4" />
+        <Button variant="ghost" size="icon" className="w-8 h-8" aria-label={`More actions for ${teacher.userName}`}>
+            <MoreVertical className="w-4 h-4" aria-hidden="true" />
         </Button>
       </div>
 
       {/* Email */}
-      <div className="flex items-center gap-2 text-sm text-slate-400 border-t border-slate-800/50 pt-4">
-        <Mail className="w-4 h-4"/>
+      <div className="flex items-center gap-2 text-sm text-muted-foreground border-t border-border pt-4">
+        <Mail className="w-4 h-4" aria-hidden="true"/>
         <span>{teacher.email}</span>
       </div>
 
       {/* Stats */}
-      <div className="grid grid-cols-3 gap-4 text-center border-t border-b border-slate-800/50 py-4">
+      <div className="grid grid-cols-3 gap-4 text-center border-t border-b border-border py-4">
           <div>
               <div className="text-xl font-bold">{teacher.classes.length}</div>
-              <div className="text-xs text-slate-400">Classes</div>
+              <div className="text-xs text-muted-foreground">Classes</div>
           </div>
           <div>
               <div className="text-xl font-bold">{teacher.experience || 'N/A'}</div>
-              <div className="text-xs text-slate-400">Experience</div>
+              <div className="text-xs text-muted-foreground">Experience</div>
           </div>
            <div>
               <div className="text-xl font-bold text-green-400">{teacher.attRate}%</div>
-              <div className="text-xs text-slate-400">Att. Rate</div>
+              <div className="text-xs text-muted-foreground">Att. Rate</div>
           </div>
       </div>
       
       {/* Footer */}
       <div className="flex items-center justify-between">
           <Button variant="outline" className="flex-grow" onClick={() => navigate(`/admin/teachers/${teacher.id}`)}>View Profile</Button>
-          <Button variant="ghost" size="icon" className="w-10 h-10 ml-2">
-              <Bookmark className="w-4 h-4"/>
+          <Button variant="ghost" size="icon" className="w-10 h-10 ml-2" aria-label={`Bookmark ${teacher.userName}`}>
+              <Bookmark className="w-4 h-4" aria-hidden="true"/>
           </Button>
       </div>
     </Card>

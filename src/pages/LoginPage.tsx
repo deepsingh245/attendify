@@ -12,9 +12,9 @@ import {
   DialogDescription,
   DialogFooter,
 } from '@/components/ui/dialog';
-import { login } from '@/firebase/firebaseUtils';
+import { login, resetPassword } from '@/firebase/firebaseUtils';
 import { getAuthErrorMessage, LOCAL_STORAGE_KEYS } from '@/constants/constants';
-import { dangerToast } from '@/lib/utils';
+import { dangerToast, successToast } from '@/lib/utils';
 
 
 
@@ -49,6 +49,13 @@ const LoginPage: React.FC = () => {
   
   const [loading, setLoading] = useState(false);
   const [showUserNotFoundDialog, setShowUserNotFoundDialog] = useState(false);
+
+  // appRoutes signs the user out and fires this when the profile for the chosen role can't be resolved.
+  useEffect(() => {
+    const handleAuthFailed = () => setLoading(false);
+    window.addEventListener('attendifyAuthFailed', handleAuthFailed);
+    return () => window.removeEventListener('attendifyAuthFailed', handleAuthFailed);
+  }, []);
   
   const guestLogin = async (role: Role) => {
     setLoading(true);
@@ -79,6 +86,32 @@ const LoginPage: React.FC = () => {
     }
   };
 
+  const [sendingReset, setSendingReset] = useState(false);
+
+  const handleForgotPassword = async () => {
+    const trimmed = email.trim();
+    if (!trimmed) {
+      dangerToast('Enter your email address first, then click "Forgot password?".');
+      return;
+    }
+    const genericMessage = 'If an account exists for that email, a password reset link has been sent.';
+    setSendingReset(true);
+    try {
+      await resetPassword(trimmed);
+      successToast(genericMessage);
+    } catch (err: unknown) {
+      const code = err && typeof err === 'object' && 'code' in err ? (err as { code?: string }).code : undefined;
+      // Don't reveal whether the account exists.
+      if (code === 'auth/user-not-found') {
+        successToast(genericMessage);
+      } else {
+        dangerToast(getAuthErrorMessage(err));
+      }
+    } finally {
+      setSendingReset(false);
+    }
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!email || !password) {
@@ -104,9 +137,9 @@ const LoginPage: React.FC = () => {
     <div className="min-h-screen flex items-center justify-center relative overflow-hidden bg-background transition-colors p-4">
       {/* Dynamic Background Elements */}
       <div className="absolute top-0 left-0 w-full h-full overflow-hidden pointer-events-none">
-        <div className="absolute -top-[20%] -left-[10%] w-[70%] h-[70%] rounded-full bg-blue-400/20 dark:bg-blue-600/10 blur-[100px] animate-pulse" />
-        <div className="absolute top-[40%] -right-[10%] w-[60%] h-[60%] rounded-full bg-purple-400/20 dark:bg-purple-600/10 blur-[100px] animate-pulse delay-1000" />
-        <div className="absolute -bottom-[20%] left-[20%] w-[50%] h-[50%] rounded-full bg-emerald-400/20 dark:bg-emerald-600/10 blur-[100px] animate-pulse delay-2000" />
+        <div className="absolute -top-[20%] -left-[10%] w-[70%] h-[70%] rounded-full bg-blue-400/20 dark:bg-blue-600/10 blur-[100px] motion-safe:animate-pulse" />
+        <div className="absolute top-[40%] -right-[10%] w-[60%] h-[60%] rounded-full bg-purple-400/20 dark:bg-purple-600/10 blur-[100px] motion-safe:animate-pulse delay-1000" />
+        <div className="absolute -bottom-[20%] left-[20%] w-[50%] h-[50%] rounded-full bg-emerald-400/20 dark:bg-emerald-600/10 blur-[100px] motion-safe:animate-pulse delay-2000" />
       </div>
 
       <div className={`w-full max-w-5xl z-10 transition-all duration-700 ease-out transform ${isVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-10'}`}>
@@ -193,27 +226,24 @@ const LoginPage: React.FC = () => {
                     ).map(({ key, icon: Icon }) => {
                       const style = roleDisplay[key];
                       return (
-                        <div
+                        <button
+                          type="button"
                           key={key}
-                          className={`group relative flex items-center p-4 rounded-xl border transition-all duration-300 cursor-pointer hover:shadow-md ${style.bg} ${style.border} hover:scale-[1.02] active:scale-[0.98]`}
+                          aria-label={`${style.title}: ${style.desc}`}
+                          className={`group relative flex w-full items-center p-4 rounded-xl border text-left transition-all duration-300 cursor-pointer hover:shadow-md ${style.bg} ${style.border} hover:scale-[1.02] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background`}
                           onClick={() => handleRoleClick(key)}
                         >
                           <div className={`p-3 rounded-lg bg-white dark:bg-slate-900 shadow-sm mr-4 group-hover:shadow transition-shadow`}>
-                            <Icon className={`w-6 h-6 ${style.color}`} />
+                            <Icon aria-hidden="true" className={`w-6 h-6 ${style.color}`} />
                           </div>
                           <div className="flex-1">
                             <h3 className="font-semibold text-slate-900 dark:text-slate-100">{style.title}</h3>
                             <p className="text-xs text-slate-500 dark:text-slate-400">{style.desc}</p>
                           </div>
-                          <div className="opacity-0 group-hover:opacity-100 transition-opacity absolute right-4">
-                            <Button variant="ghost" size="icon" className="h-8 w-8 rounded-full" onClick={(e) => {
-                              e.stopPropagation();
-                              handleRoleClick(key);
-                            }}>
-                              <ArrowLeft className="w-4 h-4 rotate-180" />
-                            </Button>
+                          <div aria-hidden="true" className="opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity absolute right-4 flex h-8 w-8 items-center justify-center rounded-full">
+                            <ArrowLeft className="w-4 h-4 rotate-180" />
                           </div>
-                        </div>
+                        </button>
                       );
                     })}
                   </div>
@@ -278,12 +308,14 @@ const LoginPage: React.FC = () => {
                           <FieldLabel htmlFor="password" className="text-sm font-medium text-slate-700 dark:text-slate-300">
                             Password
                           </FieldLabel>
-                          <a
-                            href="#"
-                            className="text-xs font-medium text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300 transition-colors"
+                          <button
+                            type="button"
+                            onClick={handleForgotPassword}
+                            disabled={sendingReset}
+                            className="text-xs font-medium text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300 transition-colors rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
                           >
-                            Forgot password?
-                          </a>
+                            {sendingReset ? 'Sending...' : 'Forgot password?'}
+                          </button>
                         </div>
                         <Input 
                           id="password" 

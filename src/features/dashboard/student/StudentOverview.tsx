@@ -4,11 +4,13 @@ import { getAllAttendanceForStudent } from '@/firebase/AttendanceUtils';
 import { getClassById, getTeacherById } from '@/firebase/teachersUtils';
 import { Student, Class, Teacher, AttendanceRecord } from '@/firebase/interfaces/user.interface';
 import { getCachedUser } from '@/lib/utils';
+import { parseDateKey } from '@/lib/date';
 import StatCard from '@/components/shared/StatCard';
 import GlobalLoader from '@/components/ui/global-loader';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { PercentIcon, BookOpen, CheckCircle2, XCircle, CalendarDays } from 'lucide-react';
+import { PercentIcon, BookOpen, CheckCircle2, XCircle, CalendarDays, AlertCircle } from 'lucide-react';
 
 const STATUS_COLORS: Record<string, string> = {
   Present: 'bg-green-500/10 text-green-400 border-green-500/20',
@@ -19,6 +21,7 @@ const STATUS_COLORS: Record<string, string> = {
 
 export default function StudentOverview() {
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [student, setStudent] = useState<Student | null>(null);
   const [cls, setCls] = useState<Class | null>(null);
   const [teacher, setTeacher] = useState<Teacher | null>(null);
@@ -27,8 +30,13 @@ export default function StudentOverview() {
   useEffect(() => {
     const init = async () => {
       const cached = getCachedUser();
-      if (!cached?.id) return;
+      if (!cached?.id) {
+        setError('We could not find your account details. Please log in again.');
+        setLoading(false);
+        return;
+      }
       setLoading(true);
+      setError(null);
       try {
         const [stud, recs] = await Promise.all([
           getStudentById(cached.id),
@@ -44,6 +52,9 @@ export default function StudentOverview() {
             setTeacher(teacherData);
           }
         }
+      } catch (err) {
+        console.error('Error loading your dashboard:', err);
+        setError('Could not load your dashboard. Please try again later.');
       } finally {
         setLoading(false);
       }
@@ -52,6 +63,18 @@ export default function StudentOverview() {
   }, []);
 
   if (loading) return <GlobalLoader show />;
+
+  if (error) {
+    return (
+      <div className="p-4 sm:p-6">
+        <Alert variant="destructive">
+          <AlertCircle className="h-4 w-4" />
+          <AlertTitle>Something went wrong</AlertTitle>
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      </div>
+    );
+  }
 
   const total = attendance.length;
   const presentCount = attendance.filter(r => r.status === 'Present' || r.status === 'Late').length;
@@ -120,7 +143,7 @@ export default function StudentOverview() {
             ) : (
               <ul className="space-y-2">
                 {recent.map((r, i) => {
-                  const d = new Date(r.date);
+                  const d = parseDateKey(r.date);
                   const dayName = d.toLocaleDateString('en-US', { weekday: 'short' });
                   const dateStr = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
                   return (

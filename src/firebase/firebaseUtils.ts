@@ -22,12 +22,12 @@ import {
   where,
   QueryConstraint,
   WhereFilterOp,
+  FieldPath,
   orderBy,
   limit,
   writeBatch,
   WithFieldValue,
   DocumentData,
-  FieldValue,
 } from 'firebase/firestore';
 
 
@@ -129,7 +129,7 @@ export async function deleteSubDocument(parentCollection: string, parentId: stri
 }
 
 // Query example
-export async function queryCollection(collectionName: string, field: string, value: FieldValue, op: WhereFilterOp = '==') {
+export async function queryCollection(collectionName: string, field: string, value: unknown, op: WhereFilterOp = '==') {
   const q = query(collection(db, collectionName), where(field, op, value));
   return getDocs(q);
 }
@@ -145,7 +145,7 @@ export async function queryCollection(collectionName: string, field: string, val
  */
 export const buildQuery = (
   collectionName: string,
-  filters: { field: string; op: WhereFilterOp; value: FieldValue }[] = [],
+  filters: { field: string | FieldPath; op: WhereFilterOp; value: unknown }[] = [],
   order?: { field: string; direction?: "asc" | "desc" },
   limitCount?: number
 ) => {

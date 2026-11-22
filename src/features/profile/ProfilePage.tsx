@@ -7,8 +7,9 @@ import { Label } from '@/components/ui/label'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Teacher, Student, Admin } from '@/firebase/interfaces/user.interface'
 import { Upload, MapPin, Phone, Mail, Edit2, Save, X } from 'lucide-react'
-import { dangerToast, getCachedUser } from '@/lib/utils'
-import { updateTeacherProfile } from '@/firebase/teachersUtils'
+import { dangerToast, getCachedUser, successToast } from '@/lib/utils'
+import { updateUserProfile } from '@/firebase/adminUtils'
+import { LOCAL_STORAGE_KEYS } from '@/constants/constants'
 import { uploadFileToFirebaseStorage, StoragePaths } from '@/firebase/firebaseStorageUtils';
 import GlobalLoader from '@/components/ui/global-loader'
 type CurrentUser = Teacher | Student | Admin | null
@@ -103,10 +104,26 @@ const handleSave = async () => {
       }
     }
 
-    // 2. Update teacher profile only if upload succeeded
-    await updateTeacherProfile(currentUser.id, updatedData as Partial<Teacher>);
+    // 2. Update the profile doc in the collection matching the user's role
+    //    (only editable fields are written) once the upload succeeded.
+    const saved = await updateUserProfile(currentUser.role, currentUser.id, updatedData);
 
-    // console.log("Saving profile:", updatedData);
+    // 3. Refresh local state and the cached user so the edit survives navigation.
+    const refreshedUser = { ...currentUser, ...saved } as NonNullable<CurrentUser>;
+    setCurrentUser(refreshedUser);
+    setFormData((prev) => ({ ...prev, profilePictureUrl: saved.profilePictureUrl ?? prev.profilePictureUrl }));
+    setLocalProfilePictureUrl(null);
+    try {
+      const cachedRaw = localStorage.getItem(LOCAL_STORAGE_KEYS.USER);
+      const cached = cachedRaw ? JSON.parse(cachedRaw) : null;
+      if (cached && cached.id === currentUser.id) {
+        localStorage.setItem(LOCAL_STORAGE_KEYS.USER, JSON.stringify({ ...cached, ...saved }));
+      }
+    } catch (cacheErr) {
+      console.error("Error refreshing cached user:", cacheErr);
+    }
+
+    successToast("Profile updated");
     setIsEditing(false);
 
   } catch (err) {

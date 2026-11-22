@@ -172,10 +172,7 @@ export const bulkCreateData = async () => {
       };
 
       const teacherId = await addTeacher(teacherWithClasses);
-      createdTeachers.push({
-        ...teacherWithClasses,
-        id: teacherId
-      });
+      createdTeachers.push({ ...teacherWithClasses, id: teacherId } as unknown as Teacher);
 
       // Update classes with teacher assignment
       assignedClasses.forEach(cls => {
@@ -191,10 +188,7 @@ export const bulkCreateData = async () => {
 
     for (const studentData of studentTemplates) {
       const studentId = await addStudent(studentData);
-      createdStudents.push({
-        ...studentData,
-        id: studentId
-      });
+      createdStudents.push({ ...studentData, id: studentId } as unknown as Student);
     }
     console.log(`✅ Created ${createdStudents.length} students`);
 

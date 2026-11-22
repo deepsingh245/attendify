@@ -3,11 +3,13 @@ import { getStudentById } from '@/firebase/studentUtils';
 import { getAllAttendanceForStudent } from '@/firebase/AttendanceUtils';
 import { AttendanceRecord } from '@/firebase/interfaces/user.interface';
 import { getCachedUser } from '@/lib/utils';
+import { parseDateKey } from '@/lib/date';
 import GlobalLoader from '@/components/ui/global-loader';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { ChartBar } from '@/components/charts/BarChart';
-import { CheckCircle2, XCircle, Clock, CalendarOff } from 'lucide-react';
+import { CheckCircle2, XCircle, Clock, CalendarOff, AlertCircle } from 'lucide-react';
 
 const STATUS_COLORS: Record<string, string> = {
   Present: 'bg-green-500/10 text-green-400 border-green-500/20',
@@ -20,14 +22,20 @@ const MONTH_NAMES = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct'
 
 export default function StudentAttendance() {
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [attendance, setAttendance] = useState<AttendanceRecord[]>([]);
   const [studentName, setStudentName] = useState('');
 
   useEffect(() => {
     const init = async () => {
       const cached = getCachedUser();
-      if (!cached?.id) return;
+      if (!cached?.id) {
+        setError('We could not find your account details. Please log in again.');
+        setLoading(false);
+        return;
+      }
       setLoading(true);
+      setError(null);
       try {
         const [stud, recs] = await Promise.all([
           getStudentById(cached.id),
@@ -35,6 +43,9 @@ export default function StudentAttendance() {
         ]);
         setStudentName(stud?.userName ?? '');
         setAttendance(recs);
+      } catch (err) {
+        console.error('Error loading your attendance:', err);
+        setError('Could not load your attendance. Please try again later.');
       } finally {
         setLoading(false);
       }
@@ -44,12 +55,24 @@ export default function StudentAttendance() {
 
   if (loading) return <GlobalLoader show />;
 
+  if (error) {
+    return (
+      <div className="p-4 sm:p-6">
+        <Alert variant="destructive">
+          <AlertCircle className="h-4 w-4" />
+          <AlertTitle>Something went wrong</AlertTitle>
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      </div>
+    );
+  }
+
   const now = new Date();
   const currentMonth = now.getMonth();
   const currentYear = now.getFullYear();
 
   const thisMonth = attendance.filter(r => {
-    const d = new Date(r.date);
+    const d = parseDateKey(r.date);
     return d.getMonth() === currentMonth && d.getFullYear() === currentYear;
   });
 
@@ -62,7 +85,7 @@ export default function StudentAttendance() {
     const m = d.getMonth();
     const y = d.getFullYear();
     const monthRecs = attendance.filter(r => {
-      const rd = new Date(r.date);
+      const rd = parseDateKey(r.date);
       return rd.getMonth() === m && rd.getFullYear() === y;
     });
     const present = monthRecs.filter(r => r.status === 'Present' || r.status === 'Late').length;
@@ -123,7 +146,7 @@ export default function StudentAttendance() {
           ) : (
             <ul className="space-y-1">
               {currentMonthDays.map((r, i) => {
-                const d = new Date(r.date);
+                const d = parseDateKey(r.date);
                 const dayName = d.toLocaleDateString('en-US', { weekday: 'long' });
                 const dateStr = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
                 return (

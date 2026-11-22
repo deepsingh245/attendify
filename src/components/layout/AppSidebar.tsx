@@ -16,6 +16,7 @@ import { Link, useLocation } from "react-router-dom";
 import { getAuth, onAuthStateChanged } from 'firebase/auth';
 import { User, Shield, GraduationCap, Ticket, User2Icon, LayoutDashboard, CalendarCheck, Clock, BookOpen, History } from "lucide-react";
 import { getCachedUser } from "@/lib/utils";
+import { logout } from "@/firebase/firebaseUtils";
 
 export function AppSidebar({ ...props }) {
   const { state } = useSidebar();
@@ -134,17 +135,17 @@ export function AppSidebar({ ...props }) {
         <div className="w-full">
           <button
             className="w-full flex items-center gap-3 px-3 py-2 rounded-md bg-sidebar-accent/30 hover:bg-sidebar-accent text-sidebar-foreground text-sm"
-            onClick={() => {
+            aria-label="Log out"
+            onClick={async () => {
               try {
-                localStorage.removeItem('attendify_role');
-                localStorage.removeItem('user');
-              } catch {
-                // ignore
+                await logout();
+              } catch (err) {
+                console.error('Error signing out:', err);
               }
               window.location.href = '/login';
             }}
           >
-            <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 16l4-4m0 0l-4-4m4 4H7"/>
             </svg>
             {state !== 'collapsed' && <span>Log Out</span>}

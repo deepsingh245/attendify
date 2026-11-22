@@ -1,7 +1,7 @@
 import { createBrowserRouter, RouterProvider } from 'react-router-dom';
 import AppRoutes from './appRoutes';
 import { ThemeProvider } from './components/theme-provider';
-import { Toaster } from 'sonner';
+import { Toaster } from '@/components/ui/sonner';
 
 // createBrowserRouter (a "data router") is required for useBlocker and other
 // data-router APIs used inside the app.  AppRoutes still uses <Routes>/<Route>

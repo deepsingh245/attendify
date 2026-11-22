@@ -127,12 +127,13 @@ const FaceRecognition = React.forwardRef<FaceRecognitionRef, FaceRecognitionProp
         const { label, distance } = match as { label: string; distance: number };
 
         if (label !== 'unknown') {
+          // Labels are student ids; map back to the name for display.
+          const name = labeledMapRef.current?.get(label) ?? 'Unknown';
           const confidence = Math.round((1 - distance) * 100);
-          displayLabel = `${label}  ${confidence}%`;
+          displayLabel = `${name}  ${confidence}%`;
           color = distance < 0.4 ? '#16a34a' : '#d97706'; // green or amber
-          names.push(label);
-          const id = labeledMapRef.current?.get(label);
-          if (id) ids.push(id);
+          names.push(name);
+          ids.push(label);
         } else {
           names.push('unknown');
         }
@@ -310,6 +311,6 @@ export interface FaceRecognitionRef {
 }
 
 export interface FaceRecognitionProps {
-  studentsList: { id: string; name: string; profilePictureUrl?: string }[];
+  studentsList: { id: string; name: string; profilePictureUrl?: string; faceImages?: string[] }[];
   onRecognize: (ids: string[], detectedCount: number, undetectedCount: number) => void;
 }

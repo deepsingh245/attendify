@@ -37,8 +37,8 @@ export const sampleTickets: TicketType[] = Array.from({ length: 10 }).map((_, i)
       'Notifications not delivered',
       'Permission denied on reports',
     ][i],
-    from: (student as any).name ?? (student as any).userName ?? 'unknown',
-    fromEmail: (student as any).email ?? `${(student as any).userName ?? 'user'}@example.com`,
+    from: student?.name ?? student?.userName ?? 'unknown',
+    fromEmail: student?.email ?? `${student?.userName ?? 'user'}@example.com`,
     priority: pick(priorities, i % priorities.length) as TicketType['priority'],
     status: pick(statuses, i % statuses.length) as TicketType['status'],
     description: [

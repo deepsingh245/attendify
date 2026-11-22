@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   Dialog,
   DialogContent,
   DialogHeader,
   DialogTitle,
+  DialogDescription,
   DialogFooter,
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
@@ -33,12 +34,14 @@ export function AddStudentModal({
   const [imagePreview, setImagePreview] = useState<string>('');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const reset = () => {
     setFormData({ userName: '', email: '', password: '', rollNo: '' });
     setProfileImage(null);
     setImagePreview('');
     setError(null);
+    if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -95,34 +98,41 @@ export function AddStudentModal({
       <DialogContent className="sm:max-w-[480px]">
         <DialogHeader>
           <DialogTitle>Add Student</DialogTitle>
-          {clsName && (
-            <p className="text-sm text-slate-400">Enrolling in {clsName}</p>
-          )}
+          <DialogDescription className={clsName ? undefined : 'sr-only'}>
+            {clsName ? `Enrolling in ${clsName}` : "Enter the new student's details."}
+          </DialogDescription>
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="space-y-5 py-2">
           {/* Profile picture — optional */}
           <div className="flex flex-col items-center gap-3">
-            <div className="relative h-24 w-24 overflow-hidden rounded-full border-2 border-slate-700">
+            <div className="relative h-24 w-24 overflow-hidden rounded-full border-2 border-border">
               {imagePreview ? (
                 <img src={imagePreview} alt="Profile" className="h-full w-full object-cover" />
               ) : (
-                <div className="flex h-full w-full items-center justify-center bg-slate-800 text-slate-400 text-sm">
+                <div className="flex h-full w-full items-center justify-center bg-muted text-muted-foreground text-sm">
                   No photo
                 </div>
               )}
             </div>
-            <Label
-              htmlFor="add-student-picture"
-              className="cursor-pointer text-sm font-medium text-blue-500 hover:text-blue-400"
+            {/* Real button opens the file dialog so the picker is keyboard reachable */}
+            <Button
+              type="button"
+              variant="link"
+              size="sm"
+              className="h-auto p-0 text-sm font-medium text-blue-500 hover:text-blue-400"
+              onClick={() => fileInputRef.current?.click()}
             >
               {imagePreview ? 'Change Photo' : 'Add Photo (optional)'}
-            </Label>
-            <Input
+            </Button>
+            <input
+              ref={fileInputRef}
               id="add-student-picture"
               type="file"
               accept="image/*"
               className="hidden"
+              tabIndex={-1}
+              aria-hidden="true"
               onChange={handleImageChange}
             />
           </div>
@@ -177,7 +187,7 @@ export function AddStudentModal({
             </div>
           </div>
 
-          {error && <p className="text-sm text-red-500">{error}</p>}
+          {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
 
           <DialogFooter>
             <Button

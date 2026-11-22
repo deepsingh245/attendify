@@ -15,6 +15,14 @@ import StatCard from '@/components/shared/StatCard';
 import { EditStudentModal } from './EditStudentModal';
 import { uploadFileToFirebaseStorage, StoragePaths } from '@/firebase/firebaseStorageUtils';
 import { successToast, dangerToast } from '@/lib/utils';
+import { parseDateKey } from '@/lib/date';
+
+type MonthSelection = { year: number; month: number };
+
+const currentMonthSelection = (): MonthSelection => {
+  const now = new Date();
+  return { year: now.getFullYear(), month: now.getMonth() };
+};
 
 export default function AdminStudentDetail() {
   const { id } = useParams<{ id: string }>();
@@ -22,13 +30,18 @@ export default function AdminStudentDetail() {
 
   const [student, setStudent] = useState<Student | null>(null);
   const [attendance, setAttendance] = useState<AttendanceRecord[]>([]);
-  const [selectedMonth, setSelectedMonth] = useState<string>('Jan');
+  const [selectedMonth, setSelectedMonth] = useState<MonthSelection>(currentMonthSelection);
   const [loading, setLoading] = useState(true);
   const [faceUploading, setFaceUploading] = useState(false);
   const faceInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (!id) return;
+    if (!id) {
+      setLoading(false);
+      return;
+    }
+    // Ignore responses for a previous :id (fast navigation) or after unmount.
+    let ignore = false;
     const fetchStudentData = async () => {
       setLoading(true);
       try {
@@ -36,19 +49,26 @@ export default function AdminStudentDetail() {
           getStudentById(id),
           getAllAttendanceForStudent(id),
         ]);
+        if (ignore) return;
         setStudent(studentData);
         setAttendance(attendanceData || []);
-        
+
         // Default select current month
-        const currentMonth = new Date().toLocaleString('default', { month: 'short' });
-        setSelectedMonth(currentMonth);
+        setSelectedMonth(currentMonthSelection());
       } catch (err) {
+        if (ignore) return;
         console.error('Failed to load student data:', err);
+        setStudent(null);
+        setAttendance([]);
+        dangerToast('Failed to load student data.');
       } finally {
-        setLoading(false);
+        if (!ignore) setLoading(false);
       }
     };
     fetchStudentData();
+    return () => {
+      ignore = true;
+    };
   }, [id]);
 
   const year = new Date().getFullYear();
@@ -60,7 +80,7 @@ export default function AdminStudentDetail() {
     }));
 
     attendance.forEach((record) => {
-      const date = new Date(record.date);
+      const date = parseDateKey(record.date);
       if (date.getFullYear() !== year) return;
       const monthIndex = date.getMonth();
       months[monthIndex].total += 1;
@@ -80,7 +100,7 @@ export default function AdminStudentDetail() {
       key: 'date',
       header: 'Date',
       render: (r: AttendanceRecord) => {
-        const d = new Date(Number(r.date) || r.date);
+        const d = parseDateKey(Number(r.date) || r.date);
         return `${d.getDate()} (${d.toLocaleString('default', { weekday: 'short' })})`;
       }
     },
@@ -142,13 +162,11 @@ export default function AdminStudentDetail() {
   };
 
   const filteredAttendance = attendance.filter((r) => {
-    try {
-      const d = new Date(r.date);
-      return d.toLocaleString('default', { month: 'short' }) === selectedMonth;
-    } catch {
-      return false;
-    }
+    const d = parseDateKey(r.date);
+    return d.getFullYear() === selectedMonth.year && d.getMonth() === selectedMonth.month;
   });
+
+  const selectedMonthLabel = `${new Date(selectedMonth.year, selectedMonth.month).toLocaleString('default', { month: 'short' })} ${selectedMonth.year}`;
 
   return (
     <div className="p-4 sm:p-6 space-y-6">
@@ -318,13 +336,16 @@ export default function AdminStudentDetail() {
             title={`Attendance Overview (${year})`}
             description="Monthly attendance performance. Click a bar to view records."
             chartData={monthlyData.map((m) => ({ month: m.month, desktop: m.value }))}
-            onBarClick={(month) => setSelectedMonth(month)}
+            onBarClick={(month) => {
+              const monthIndex = monthlyData.findIndex((m) => m.month === month);
+              if (monthIndex >= 0) setSelectedMonth({ year, month: monthIndex });
+            }}
           />
 
           <Card>
             <CardHeader className="flex flex-row items-center justify-between">
               <div>
-                <CardTitle>{selectedMonth} Records</CardTitle>
+                <CardTitle>{selectedMonthLabel} Records</CardTitle>
                 <CardDescription>
                   Detailed daily attendance logs
                 </CardDescription>
@@ -345,7 +366,7 @@ export default function AdminStudentDetail() {
               ) : (
                 <div className="flex flex-col items-center justify-center h-40 text-muted-foreground">
                   <Calendar className="w-10 h-10 mb-3 opacity-20" />
-                  <p>No attendance records for {selectedMonth}</p>
+                  <p>No attendance records for {selectedMonthLabel}</p>
                 </div>
               )}
             </CardContent>

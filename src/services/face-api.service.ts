@@ -10,7 +10,7 @@ export async function loadModels(modelPath = '/models') {
 
 export type LabeledDescriptorMap = {
   descriptors: faceapi.LabeledFaceDescriptors[];
-  labelMap: Map<string, string>; // name -> student id
+  labelMap: Map<string, string>; // descriptor label (student id) -> display name
   loadedCount: number;
   skippedNoPhoto: number;
   skippedNoFaceDetected: number;
@@ -37,8 +37,9 @@ export async function loadLabeledDescriptors(
   const skippedNoPhoto = students.length - studentsWithPhotos.length;
   let skippedNoFaceDetected = 0;
 
+  // Descriptors are labelled by student id (unique); names are only for display.
   const labelMap = new Map<string, string>(
-    studentsWithPhotos.map(s => [s.name, s.id])
+    studentsWithPhotos.map(s => [s.id, s.name])
   );
 
   const all = await Promise.all(
@@ -68,7 +69,7 @@ export async function loadLabeledDescriptors(
       }
 
       if (descriptions.length === 0) skippedNoFaceDetected++;
-      return new faceapi.LabeledFaceDescriptors(student.name, descriptions);
+      return new faceapi.LabeledFaceDescriptors(student.id, descriptions);
     }),
   );
 

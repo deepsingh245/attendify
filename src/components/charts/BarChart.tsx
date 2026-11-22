@@ -80,7 +80,7 @@ export function ChartBar({
                 radius={[4, 4, 4, 4]} 
                 barSize={barSize} 
                 className="cursor-pointer"
-                background={{ fill: '#1E1E24', radius: [4, 4, 4, 4] }}
+                background={{ fill: '#1E1E24', radius: 4 }}
                 onClick={(payload: unknown, index: number) => {
                   const p = payload as { payload?: Record<string, unknown>; [key: string]: unknown } | undefined
                   const xValue = p?.payload?.[xDataKey] as string | undefined ?? (p?.[xDataKey] as string | undefined)

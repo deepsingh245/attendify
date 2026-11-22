@@ -140,8 +140,9 @@ export default function AdminClassDetail() {
             size="icon"
             onClick={() => navigate('/admin/classes')}
             className="shrink-0"
+            aria-label="Back to classes"
           >
-            <ArrowLeft className="w-4 h-4" />
+            <ArrowLeft className="w-4 h-4" aria-hidden="true" />
           </Button>
           <div className="min-w-0">
             <h1 className="text-xl sm:text-2xl font-bold text-foreground flex flex-wrap items-center gap-2">
@@ -213,9 +214,11 @@ export default function AdminClassDetail() {
               <div>
                 <div className="text-xs text-muted-foreground mb-1">Teacher</div>
                 {teacher ? (
-                  <div
-                    className="flex items-center gap-3 mt-2 p-3 bg-muted/50 rounded-lg cursor-pointer hover:bg-muted transition-colors"
+                  <button
+                    type="button"
+                    className="flex w-full items-center gap-3 mt-2 p-3 bg-muted/50 rounded-lg cursor-pointer text-left hover:bg-muted transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     onClick={() => navigate(`/admin/teachers/${teacher.id}`)}
+                    aria-label={`View teacher ${teacher.userName}`}
                   >
                     <Avatar className="w-10 h-10 border border-border">
                       <AvatarFallback>{getInitials(teacher.userName)}</AvatarFallback>
@@ -224,7 +227,7 @@ export default function AdminClassDetail() {
                       <div className="font-medium text-foreground truncate">{teacher.userName}</div>
                       <div className="text-xs text-muted-foreground truncate">{teacher.email}</div>
                     </div>
-                  </div>
+                  </button>
                 ) : (
                   <div className="text-sm text-yellow-500 font-medium bg-yellow-500/10 p-3 rounded-lg border border-yellow-500/20">
                     No teacher assigned
@@ -250,9 +253,10 @@ export default function AdminClassDetail() {
                 </CardDescription>
               </div>
               <div className="relative w-full sm:w-64">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                <Search aria-hidden="true" className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
                 <Input
                   placeholder="Search students..."
+                  aria-label="Search students"
                   value={searchQuery}
                   onChange={e => setSearchQuery(e.target.value)}
                   className="pl-9 bg-muted/50 border-border w-full"
