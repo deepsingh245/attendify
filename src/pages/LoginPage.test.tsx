@@ -112,4 +112,10 @@ describe("LoginPage", { timeout: 20000 }, () => {
 
     await waitFor(() => expect(screen.getByRole("button", { name: /^sign in$/i })).toBeEnabled())
   })
+
+  it("offers no guest login on the role picker or the login form", () => {
+    openTeacherLogin()
+    expect(screen.queryByRole("button", { name: /guest/i })).not.toBeInTheDocument()
+    expect(screen.queryByText(/guest/i)).not.toBeInTheDocument()
+  })
 })

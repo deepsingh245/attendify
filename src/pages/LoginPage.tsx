@@ -4,24 +4,15 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Shield, GraduationCap, User, ArrowLeft, CheckCircle2, Sparkles } from 'lucide-react';
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-  DialogFooter,
-} from '@/components/ui/dialog';
 import { login, resetPassword } from '@/firebase/firebaseUtils';
 import { getAuthErrorMessage, LOCAL_STORAGE_KEYS } from '@/constants/constants';
 import { dangerToast, successToast } from '@/lib/utils';
 
 
 
-type Role = 'admin' | 'teacher' | 'student' | 'guest' | null;
+type Role = 'admin' | 'teacher' | 'student' | null;
 
 const roleDisplay = {
-  guest: { title: 'Guest', desc: 'Explore the platform without an account', color: 'text-slate-500', bg: 'bg-slate-100 dark:bg-slate-800', border: 'border-slate-200 dark:border-slate-700' },
   admin: { title: 'Admin', desc: 'Manage platform and users', color: 'text-rose-600 dark:text-rose-400', bg: 'bg-rose-50 dark:bg-rose-950/30', border: 'border-rose-200 dark:border-rose-800' },
   teacher: { title: 'Teacher', desc: 'Take attendance and manage classes', color: 'text-indigo-600 dark:text-indigo-400', bg: 'bg-indigo-50 dark:bg-indigo-950/30', border: 'border-indigo-200 dark:border-indigo-800' },
   student: { title: 'Student', desc: 'View your classes and attendance', color: 'text-emerald-600 dark:text-emerald-400', bg: 'bg-emerald-50 dark:bg-emerald-950/30', border: 'border-emerald-200 dark:border-emerald-800' },
@@ -48,7 +39,6 @@ const LoginPage: React.FC = () => {
   };
   
   const [loading, setLoading] = useState(false);
-  const [showUserNotFoundDialog, setShowUserNotFoundDialog] = useState(false);
 
   // appRoutes signs the user out and fires this when the profile for the chosen role can't be resolved.
   useEffect(() => {
@@ -57,35 +47,6 @@ const LoginPage: React.FC = () => {
     return () => window.removeEventListener('attendifyAuthFailed', handleAuthFailed);
   }, []);
   
-  const guestLogin = async (role: Role) => {
-    setLoading(true);
-
-    // Map roles to guest credentials (as requested)
-    const creds: Record<string, { email: string; password: string }> = {
-      admin: { email: "guestadmin@arovation.ar", password: "guest@,123" },
-      teacher: { email: "guestteacher@attendify.ar", password: "guest@,123" },
-      student: { email: "simrandeep.dev@gmail.com", password: "guest@,123" },
-      guest: { email: "guest@attendify.ar", password: "guest@,123" },
-    };
-
-    const cred = role ? creds[role] : creds["guest"];
-    if (role) localStorage.setItem(LOCAL_STORAGE_KEYS.ROLE, role);
-
-    try {
-      await login(cred.email, cred.password).then((user) => {
-        if (!user) {
-          setShowUserNotFoundDialog(true);
-        }
-        window.dispatchEvent(new Event('attendifyRoleChanged'));
-        // AppRoutes will automatically redirect when currentUser is set
-      });
-    } catch (err: unknown) {
-      const message = getAuthErrorMessage(err);
-      dangerToast(message);
-      setLoading(false);
-    }
-  };
-
   const [sendingReset, setSendingReset] = useState(false);
 
   const handleForgotPassword = async () => {
@@ -179,24 +140,6 @@ const LoginPage: React.FC = () => {
           {/* Right Side - Login Card */}
           <div className="flex items-center justify-center">
             <Card className="w-full max-w-md border-0 shadow-2xl bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl ring-1 ring-slate-200 dark:ring-slate-800">
-              {/* User-not-found dialog */}
-              <Dialog open={showUserNotFoundDialog} onOpenChange={(v) => setShowUserNotFoundDialog(v)}>
-                <DialogContent className="sm:max-w-md">
-                  <DialogHeader>
-                    <DialogTitle className="flex items-center gap-2 text-rose-600">
-                      <Shield className="w-5 h-5" />
-                      User not found
-                    </DialogTitle>
-                    <DialogDescription className="pt-2">
-                      The guest account you tried to sign in with does not exist. Please contact your administrator to create an account.
-                    </DialogDescription>
-                  </DialogHeader>
-                  <DialogFooter>
-                    <Button onClick={() => setShowUserNotFoundDialog(false)} className="w-full sm:w-auto">OK</Button>
-                  </DialogFooter>
-                </DialogContent>
-              </Dialog>
-
               {!selectedRole ? (
                 <div className="p-6 sm:p-8 animate-in fade-in slide-in-from-right-4 duration-500">
                   <div className="text-center mb-8">
@@ -220,7 +163,7 @@ const LoginPage: React.FC = () => {
                         { key: "teacher", icon: GraduationCap },
                         { key: "student", icon: User },
                       ] as {
-                        key: Exclude<Role, "guest" | null>;
+                        key: Exclude<Role, null>;
                         icon: React.ComponentType<React.SVGProps<SVGSVGElement>>;
                       }[]
                     ).map(({ key, icon: Icon }) => {
@@ -247,18 +190,6 @@ const LoginPage: React.FC = () => {
                       );
                     })}
                   </div>
-
-                  {/*  <div className="mt-8 pt-6 border-t border-slate-100 dark:border-slate-800">
-                    <p className="text-center text-xs text-slate-500 mb-4">Or try the platform without an account</p>
-                    <Button 
-                      variant="outline" 
-                      className="w-full border-dashed border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 hover:border-slate-400 dark:hover:border-slate-600 transition-all"
-                      onClick={() => guestLogin('guest')}
-                      disabled={loading}
-                    >
-                      {loading ? 'Signing in...' : 'Continue as Guest'}
-                    </Button>
-                  </div> */}
                 </div>
               ) : (
                 <div className="p-6 sm:p-8 animate-in fade-in slide-in-from-right-8 duration-500">
@@ -340,27 +271,6 @@ const LoginPage: React.FC = () => {
                           <span>Signing in...</span>
                         </div>
                       ) : 'Sign In'}
-                    </Button>
-
-                    <div className="relative my-6">
-                      <div className="absolute inset-0 flex items-center">
-                        <span className="w-full border-t border-slate-200 dark:border-slate-800" />
-                      </div>
-                      <div className="relative flex justify-center text-xs uppercase">
-                        <span className="bg-white dark:bg-slate-900 px-2 text-slate-500">
-                          Or continue with
-                        </span>
-                      </div>
-                    </div>
-
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className="w-full h-11 border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800 transition-all"
-                      onClick={() => guestLogin(selectedRole)}
-                      disabled={loading}
-                    >
-                      Try as Guest {roleDisplay[selectedRole].title}
                     </Button>
                   </form>
                 </div>
