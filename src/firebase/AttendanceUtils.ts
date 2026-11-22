@@ -18,6 +18,24 @@ export const getAllAttendance = async () => {
   return snapshot.docs.map((d) => d.data()) as AttendanceRecord[];
 };
 
+// Firestore caps 'in' filters at 30 values per query.
+const IN_LIMIT = 30;
+
+/**
+ * Attendance for the given classes only (detail pages), instead of the whole collection.
+ * Chunks the class ids to respect Firestore's 'in' limit; no query for an empty list.
+ */
+export const getAttendanceForClasses = async (classIds: string[]): Promise<AttendanceRecord[]> => {
+  const ids = [...new Set(classIds.filter((id) => typeof id === "string" && id.length > 0))];
+  if (ids.length === 0) return [];
+  const queries: Promise<AttendanceRecord[]>[] = [];
+  for (let i = 0; i < ids.length; i += IN_LIMIT) {
+    const q = buildQuery(Collections.ATTENDANCE, [{ field: "classId", op: "in", value: ids.slice(i, i + IN_LIMIT) }]);
+    queries.push(getDocs(q).then((snap) => snap.docs.map((d) => d.data() as AttendanceRecord)));
+  }
+  return (await Promise.all(queries)).flat();
+};
+
 // Get attendance for a specific student
 export const getAllAttendanceForStudent = async (studentId: string) => {
   const attendanceData = buildQuery(Collections.ATTENDANCE, [

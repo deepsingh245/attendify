@@ -4,7 +4,8 @@ import { getClassById, getTeacherById, getAllTeachers } from '@/firebase/teacher
 import { getStudentsInClass } from '@/firebase/studentUtils';
 import { updateClass } from '@/firebase/adminUtils';
 import { Class, Student, Teacher } from '@/firebase/interfaces/user.interface';
-import { getAllAttendance } from '@/firebase/AttendanceUtils';
+import { getAttendanceForClasses } from '@/firebase/AttendanceUtils';
+import { attendanceRate, formatRate } from '@/lib/attendance';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import GlobalLoader from '@/components/ui/global-loader';
@@ -42,7 +43,7 @@ export default function AdminClassDetail() {
   const [students, setStudents] = useState<Student[]>([]);
   const [teacher, setTeacher] = useState<Teacher | null>(null);
   const [allTeachers, setAllTeachers] = useState<Teacher[]>([]);
-  const [avgAttendance, setAvgAttendance] = useState<number>(0);
+  const [avgAttendance, setAvgAttendance] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [showAddStudent, setShowAddStudent] = useState(false);
@@ -63,16 +64,12 @@ export default function AdminClassDetail() {
           setTeacher(fetchedTeacher);
         }
 
-        const [studs, allAttendance] = await Promise.all([
+        const [studs, classAttendance] = await Promise.all([
           getStudentsInClass(id),
-          getAllAttendance(),
+          getAttendanceForClasses([id]),
         ]);
         setStudents(studs);
-
-        const classAttendance = allAttendance.filter(a => a.classId === id);
-        const present = classAttendance.filter(a => a.status === 'Present' || a.status === 'Late').length;
-        const total = classAttendance.length;
-        setAvgAttendance(total > 0 ? Math.round((present / total) * 100) : 100);
+        setAvgAttendance(attendanceRate(classAttendance));
       } catch (err) {
         console.error('Failed to load class data:', err);
       } finally {
@@ -174,9 +171,9 @@ export default function AdminClassDetail() {
         />
         <StatCard
           title="Avg. Attendance"
-          value={`${avgAttendance}%`}
+          value={formatRate(avgAttendance)}
           icon={<Calendar className="w-5 h-5 text-white" />}
-          subtitle={avgAttendance >= 85 ? 'Good Standing' : 'Needs Attention'}
+          subtitle={avgAttendance === null ? 'No attendance yet' : avgAttendance >= 85 ? 'Good Standing' : 'Needs Attention'}
           gradient="from-green-500 to-emerald-600"
           colorText="text-green-100"
         />

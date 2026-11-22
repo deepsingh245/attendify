@@ -17,6 +17,7 @@ vi.mock("firebase/firestore", () => ({
 }))
 
 import {
+  getAttendanceForClasses,
   getAttendanceForClassOnDate,
   markAttendanceForMultipleStudents,
   markAttendanceForStudent,
@@ -26,7 +27,11 @@ import { AttendanceRecord } from "./interfaces/user.interface"
 // Fake Firestore: applies equality filters to the in-memory store.
 const runQuery = ({ filters }: { filters: Filter[] }) => {
   const docs = store
-    .filter((d) => filters.every((f) => f.op === "==" && d.data[f.field] === f.value))
+    .filter((d) =>
+      filters.every((f) =>
+        f.op === "in" ? (f.value as unknown[]).includes(d.data[f.field]) : f.op === "==" && d.data[f.field] === f.value
+      )
+    )
     .map((d) => ({ id: d.id, data: () => d.data }))
   return Promise.resolve({ docs })
 }
@@ -167,5 +172,36 @@ describe("getAttendanceForClassOnDate", () => {
 
     expect(getDocs.mock.calls[0][0].filters[1]).toEqual({ field: "date", op: "==", value: "2026-11-22" })
     expect(getDocs.mock.calls[1][0].filters[1]).toEqual({ field: "date", op: "==", value: "2026-11-01" })
+  })
+})
+
+describe("getAttendanceForClasses", () => {
+  beforeEach(() => {
+    getDocs.mockReset().mockImplementation(runQuery)
+  })
+
+  it("returns only the given classes' records, without reading the whole collection", async () => {
+    store = [
+      { id: "1", data: { studentId: "s1", classId: "classA", date: "2026-11-22", status: "Present" } },
+      { id: "2", data: { studentId: "s2", classId: "classB", date: "2026-11-22", status: "Absent" } },
+      { id: "3", data: { studentId: "s3", classId: "classC", date: "2026-11-22", status: "Late" } },
+    ]
+
+    const records = await getAttendanceForClasses(["classA", "classC", "classA", ""])
+
+    expect(records.map((r) => r.classId).sort()).toEqual(["classA", "classC"])
+    expect(getDocs).toHaveBeenCalledTimes(1)
+    expect(getDocs.mock.calls[0][0].filters).toEqual([{ field: "classId", op: "in", value: ["classA", "classC"] }])
+  })
+
+  it("splits more than 30 class ids into several queries", async () => {
+    store = []
+    await getAttendanceForClasses(Array.from({ length: 31 }, (_, i) => `c${i}`))
+    expect(getDocs.mock.calls.map(([q]) => (q.filters[0].value as string[]).length)).toEqual([30, 1])
+  })
+
+  it("does not query for an empty list", async () => {
+    expect(await getAttendanceForClasses([])).toEqual([])
+    expect(getDocs).not.toHaveBeenCalled()
   })
 })

@@ -11,7 +11,8 @@ import StatCard from '@/components/shared/StatCard';
 import { ArrowLeft, BookOpen, Users, BarChart, DollarSign } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { parseDateKey } from '@/lib/date';
-import { getAllAttendance } from '@/firebase/AttendanceUtils';
+import { getAttendanceForClasses } from '@/firebase/AttendanceUtils';
+import { attendanceRate, averageRate, formatRate } from '@/lib/attendance';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Bar, BarChart as ReBarChart, ResponsiveContainer, XAxis, YAxis, Tooltip } from 'recharts';
 
@@ -40,19 +41,19 @@ export default function AdminTeacherDetail() {
             setLoading(true);
             setError(null);
             try {
-                const [teacherDetails, attendance] = await Promise.all([
-                    getTeacherData(id),
-                    getAllAttendance() // This could be optimized to fetch only relevant attendance
-                ]);
+                const teacherDetails = await getTeacherData(id);
+                // Only this teacher's classes' records, not the whole attendance collection.
+                const attendance = teacherDetails.teacher
+                    ? await getAttendanceForClasses(teacherDetails.classes.map(c => c.id))
+                    : [];
                 if (ignore) return;
 
                 if (teacherDetails.teacher) {
-                    const classIds = new Set(teacherDetails.classes.map(c => c.id));
                     setTeacherData({
                         teacher: teacherDetails.teacher,
                         classes: teacherDetails.classes,
                         students: teacherDetails.students,
-                        attendance: attendance.filter(a => classIds.has(a.classId))
+                        attendance,
                     });
                 } else {
                     setTeacherData(null);
@@ -93,13 +94,10 @@ export default function AdminTeacherDetail() {
     // Calculations for stats
     const totalStudents = students.length;
     const totalClasses = classes.length;
-    const avgAttendance = classes.length > 0 ? Math.round(
-        classes.reduce((acc, c) => {
-            const classAttendance = attendance.filter(a => a.classId === c.id);
-            const present = classAttendance.filter(a => a.status === 'Present' || a.status === 'Late').length;
-            return acc + (classAttendance.length > 0 ? (present / classAttendance.length) * 100 : 0);
-        }, 0) / classes.length
-    ) : 0;
+    // Classes without any records are left out instead of counting as 0%.
+    const avgAttendance = averageRate(
+        classes.map(c => attendanceRate(attendance.filter(a => a.classId === c.id)))
+    );
     
     // Placeholder for earnings
     const monthlyEarnings = 4400; 
@@ -149,9 +147,9 @@ export default function AdminTeacherDetail() {
                         />
                         <StatCard
                             title="Class Avg. Attendance"
-                            value={`${avgAttendance}%`}
+                            value={formatRate(avgAttendance)}
                             icon={<BarChart className="w-5 h-5 text-white" />}
-                            subtitle="Average across classes"
+                            subtitle={avgAttendance === null ? "No attendance yet" : "Average across classes"}
                             gradient="from-green-500 to-emerald-600"
                             colorText="text-green-100"
                         />
