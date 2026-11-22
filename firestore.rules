@@ -1,0 +1,247 @@
+rules_version = '2';
+
+// Attendify Firestore security rules.
+//
+// Design notes (full write-up: docs/security/firestore-rules.md):
+// - Deny by default. Anything not matched below is rejected.
+// - A user's role is the collection that holds a doc whose id is their auth uid:
+//   admins/{uid}, teachers/{uid} or students/{uid}. Client-supplied `role`
+//   fields are never trusted for authorization.
+// - Only admins can create user profile docs (students/teachers). Nobody can
+//   create admins docs from the client.
+// - These rules are NOT referenced from firebase.json yet. Review them, then
+//   follow the deploy checklist in docs/security/firestore-rules.md.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------------------------------------------------------------------
+    // Identity / role helpers
+    // ---------------------------------------------------------------------
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isSelf(userId) {
+      return signedIn() && request.auth.uid == userId;
+    }
+
+    function docPath(coll, id) {
+      return /databases/$(database)/documents/$(coll)/$(id);
+    }
+
+    function isAdmin() {
+      return signedIn() && exists(docPath('admins', request.auth.uid));
+    }
+
+    function isTeacher() {
+      return signedIn() && exists(docPath('teachers', request.auth.uid));
+    }
+
+    function isStudent() {
+      return signedIn() && exists(docPath('students', request.auth.uid));
+    }
+
+    // Caller's own student profile (only call after isStudent()).
+    function myStudentDoc() {
+      return get(docPath('students', request.auth.uid)).data;
+    }
+
+    // teacherId of a class, or null when the class id is missing/unknown.
+    function teacherOf(classId) {
+      return (classId is string && classId.size() > 0 && exists(docPath('classes', classId)))
+        ? get(docPath('classes', classId)).data.get('teacherId', null)
+        : null;
+    }
+
+    // The signed-in user is the assigned teacher of the class.
+    function teachesClass(classId) {
+      return signedIn() && teacherOf(classId) == request.auth.uid;
+    }
+
+    // The signed-in student is enrolled in the class (primary classId or classes[]).
+    function enrolledIn(classId) {
+      let s = myStudentDoc();
+      let cs = s.get('classes', []);
+      return s.get('classId', null) == classId || (cs is list && classId in cs);
+    }
+
+    // A student may read the profile of the teacher of their primary class or
+    // of the first three entries of classes[] (rules cannot loop; the UI only
+    // ever assigns one class per student today).
+    function studentCanSeeTeacher(teacherId) {
+      let s = myStudentDoc();
+      let cs = s.get('classes', []);
+      return teacherOf(s.get('classId', null)) == teacherId
+        || (cs is list && cs.size() > 0 && teacherOf(cs[0]) == teacherId)
+        || (cs is list && cs.size() > 1 && teacherOf(cs[1]) == teacherId)
+        || (cs is list && cs.size() > 2 && teacherOf(cs[2]) == teacherId);
+    }
+
+    // ---------------------------------------------------------------------
+    // Write helpers
+    // ---------------------------------------------------------------------
+
+    function changedKeys() {
+      return request.resource.data.diff(resource.data).affectedKeys();
+    }
+
+    function onlyChanges(allowed) {
+      return changedKeys().hasOnly(allowed);
+    }
+
+    // Identity fields can never change after creation, for any role.
+    function identityUnchanged() {
+      return !changedKeys().hasAny(['role', 'id', 'createdAt']);
+    }
+
+    // Passwords must never be stored in Firestore. On update a legacy
+    // password field may be kept as-is or removed, but never set or changed.
+    function noPasswordOnCreate() {
+      return !('password' in request.resource.data);
+    }
+
+    function noPasswordChange() {
+      return !('password' in request.resource.data)
+        || request.resource.data.password == resource.data.get('password', null);
+    }
+
+    // Fields a user may change on their own profile doc.
+    function selfProfileFields() {
+      return ['profilePictureUrl', 'phone', 'address', 'additionalEmail',
+              'settings', 'lastLogin', 'updatedAt'];
+    }
+
+    // ---------------------------------------------------------------------
+    // admins/{adminId}
+    // ---------------------------------------------------------------------
+    match /admins/{adminId} {
+      // Self-read is needed by appRoutes.tsx role resolution (it reads
+      // <role-collection>/{uid}; the doc may not exist).
+      allow get: if isSelf(adminId) || isAdmin();
+      allow list: if isAdmin();
+
+      // Admin accounts are provisioned out-of-band (console / Admin SDK).
+      allow create, delete: if false;
+
+      // An admin may edit their own profile, never role/id/email/isActive.
+      allow update: if isSelf(adminId) && isAdmin()
+        && identityUnchanged()
+        && !changedKeys().hasAny(['email', 'isActive'])
+        && noPasswordChange();
+    }
+
+    // ---------------------------------------------------------------------
+    // teachers/{teacherId}
+    // ---------------------------------------------------------------------
+    match /teachers/{teacherId} {
+      // get: self (role resolution), admins, any teacher (class pages show the
+      // assigned teacher), students only for their own class's teacher.
+      allow get: if isSelf(teacherId)
+        || isAdmin()
+        || isTeacher()
+        || (isStudent() && studentCanSeeTeacher(teacherId));
+      // Whole-collection reads are admin-only (TeachersList, AttendanceOverview, ...).
+      allow list: if isAdmin();
+
+      // Admin creates teacher profiles (teachersUtils.addTeacher, secondary auth app).
+      allow create: if isAdmin()
+        && request.resource.data.get('role', null) == 'teacher'
+        && request.resource.data.get('id', null) == teacherId
+        && noPasswordOnCreate();
+
+      allow update: if
+        // Admin: anything except identity fields / passwords.
+        (isAdmin() && identityUnchanged() && noPasswordChange())
+        // Teacher: own profile fields only (ProfilePage.tsx).
+        || (isSelf(teacherId) && onlyChanges(selfProfileFields().concat(['userName'])));
+
+      allow delete: if isAdmin();
+    }
+
+    // ---------------------------------------------------------------------
+    // students/{studentId}
+    // ---------------------------------------------------------------------
+    match /students/{studentId} {
+      // get: self, admin, teachers (face recognition + class rosters).
+      allow get: if isSelf(studentId) || isAdmin() || isTeacher();
+      // list/query: admin (StudentList, AttendanceOverview) and teachers
+      // (getStudentsInClass where classId == ...). Students cannot list.
+      allow list: if isAdmin() || isTeacher();
+
+      // Admin creates student profiles (studentUtils.addStudent, secondary auth app).
+      allow create: if isAdmin()
+        && request.resource.data.get('role', null) == 'student'
+        && request.resource.data.get('id', null) == studentId
+        && noPasswordOnCreate();
+
+      allow update: if
+        // Admin: anything except identity fields / passwords (EditStudentModal,
+        // AdminStudentDetail faceImages, AddStudentModal profilePictureUrl).
+        (isAdmin() && identityUnchanged() && noPasswordChange())
+        // Teacher of the student's class: display fields only (TeacherEditStudentModal).
+        || (isTeacher()
+            && teachesClass(resource.data.get('classId', null))
+            && onlyChanges(['userName', 'profilePictureUrl', 'phone', 'updatedAt']))
+        // Student: harmless own-profile fields only. Never role/classId/
+        // classes/rollNo/isActive/faceImages/email.
+        || (isSelf(studentId) && onlyChanges(selfProfileFields()));
+
+      allow delete: if isAdmin();
+    }
+
+    // ---------------------------------------------------------------------
+    // classes/{classId}
+    // ---------------------------------------------------------------------
+    match /classes/{classId} {
+      // Students may only fetch the classes they are enrolled in, one doc at a time.
+      allow get: if isAdmin() || isTeacher() || (isStudent() && enrolledIn(classId));
+      // TeacherClasses.tsx and getTeacherClasses() query the collection.
+      allow list: if isAdmin() || isTeacher();
+      allow create, update, delete: if isAdmin();
+    }
+
+    // ---------------------------------------------------------------------
+    // attendance/{recordId}
+    // ---------------------------------------------------------------------
+
+    function validStatus(s) {
+      return s in ['Present', 'Absent', 'Leave', 'Late'];
+    }
+
+    // Full-document validation for a new/updated attendance record.
+    // markedBy/markedAt are optional now so the SEC-06 fix can land without a
+    // rules change; when present they must be truthful.
+    function validAttendance(d) {
+      return d.keys().hasAll(['studentId', 'classId', 'date', 'status'])
+        && d.keys().hasOnly(['studentId', 'classId', 'date', 'status', 'markedBy', 'markedAt'])
+        && d.studentId is string && d.studentId.size() > 0
+        && d.classId is string && d.classId.size() > 0
+        && d.date is string && d.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && validStatus(d.status)
+        && (!('markedBy' in d) || d.markedBy == request.auth.uid)
+        && (!('markedAt' in d) || d.markedAt is timestamp);
+    }
+
+    match /attendance/{recordId} {
+      // Students read only their own records (query must filter studentId == uid).
+      allow read: if isAdmin()
+        || isTeacher()
+        || (signedIn() && resource.data.studentId == request.auth.uid);
+
+      // Only the class's assigned teacher (or an admin) may record attendance.
+      allow create: if validAttendance(request.resource.data)
+        && (isAdmin() || (isTeacher() && teachesClass(request.resource.data.classId)));
+
+      // Teachers may only flip status (plus audit fields) on records of their own class.
+      allow update: if validAttendance(request.resource.data)
+        && (isAdmin()
+            || (isTeacher()
+                && teachesClass(resource.data.get('classId', null))
+                && onlyChanges(['status', 'markedBy', 'markedAt'])));
+
+      allow delete: if isAdmin();
+    }
+  }
+}
