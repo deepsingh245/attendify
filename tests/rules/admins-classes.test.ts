@@ -59,10 +59,16 @@ describe("classes: reads", () => {
   it("admin can list all classes (getAllClasses)", async () => {
     await assertSucceeds(getDocs(collection(dbFor(env, "admin"), "classes")))
   })
-  it("teacher can list classes (TeacherClasses) and query by id (getTeacherClasses)", async () => {
+  it("teacher can list classes (TeacherClasses) and query the legacy id field", async () => {
     const db = dbFor(env, "teacher1")
     await assertSucceeds(getDocs(collection(db, "classes")))
     await assertSucceeds(getDocs(query(collection(db, "classes"), where("id", "in", ["classA"]))))
+  })
+  it("teacher can query their classes by teacherId (getTeacherClasses source of truth)", async () => {
+    await assertSucceeds(getDocs(query(collection(dbFor(env, "teacher1"), "classes"), where("teacherId", "==", "teacher1"))))
+  })
+  it("student cannot query classes by teacherId", async () => {
+    await assertFails(getDocs(query(collection(dbFor(env, "student1"), "classes"), where("teacherId", "==", "teacher1"))))
   })
   it("teacher can query classes by document id (getClassesByIds)", async () => {
     await assertSucceeds(getDocs(query(collection(dbFor(env, "teacher1"), "classes"), where(documentId(), "in", ["classA", "classB"]))))

@@ -41,7 +41,7 @@ const snap = (docs: { id: string; data: Record<string, unknown> }[]) => ({
 function serveFrom(store: Record<string, { id: string; data: Record<string, unknown> }[]>) {
   getDocs.mockImplementation(async (q: FakeQuery) => {
     const [filter] = q.filters
-    const values = filter.value as string[]
+    const values = (Array.isArray(filter.value) ? filter.value : [filter.value]) as string[]
     const rows = store[q.collection] ?? []
     return snap(
       rows.filter((r) =>
@@ -99,14 +99,23 @@ describe("class getters", () => {
     expect(getDocs).not.toHaveBeenCalled()
   })
 
-  it("getTeacherClasses resolves the teacher's class refs to classes with ids", async () => {
-    serveFrom({ classes: [{ id: "c9", data: { className: "Nine" } }] })
+  it("getTeacherClasses queries classes by teacherId (the source of truth) and attaches doc ids", async () => {
+    serveFrom({
+      classes: [
+        { id: "c9", data: { className: "Nine", teacherId: "t1" } },
+        { id: "c8", data: { className: "Eight", teacherId: "t2" } },
+      ],
+    })
 
-    const classes = await getTeacherClasses("t1", [
-      { id: "c9", isAttendanceMarkedForToday: false, completed: false },
-    ])
+    const classes = await getTeacherClasses("t1")
 
-    expect(classes).toEqual([{ id: "c9", className: "Nine" }])
+    expect(buildQuery).toHaveBeenCalledWith("classes", [{ field: "teacherId", op: "==", value: "t1" }])
+    expect(classes).toEqual([{ id: "c9", className: "Nine", teacherId: "t1" }])
+  })
+
+  it("getTeacherClasses does not query without a teacher id", async () => {
+    expect(await getTeacherClasses("")).toEqual([])
+    expect(getDocs).not.toHaveBeenCalled()
   })
 
   it("getTeacherClasses returns [] instead of throwing on a query error", async () => {
@@ -114,7 +123,7 @@ describe("class getters", () => {
     vi.spyOn(console, "error").mockImplementation(() => {})
 
     await expect(
-      getTeacherClasses("t1", [{ id: "c1", isAttendanceMarkedForToday: false, completed: false }])
+      getTeacherClasses("t1")
     ).resolves.toEqual([])
   })
 
@@ -164,21 +173,22 @@ describe("getTeacherStudents", () => {
     expect(students).toEqual([{ id: "s1", classId: "c40" }])
   })
 
-  it("getTeacherData derives classes and students from the teacher doc", async () => {
+  it("getTeacherData uses class.teacherId even when teacher.classes[] is stale", async () => {
     getDocument.mockResolvedValueOnce({
       id: "t1",
       exists: () => true,
-      data: () => ({ id: "t1", role: "teacher", classes: [{ id: "c1", isAttendanceMarkedForToday: false, completed: false }] }),
+      // Stale legacy array: lists nothing, although class c1 is assigned to t1.
+      data: () => ({ id: "t1", role: "teacher", classes: [] }),
     })
     serveFrom({
-      classes: [{ id: "c1", data: { className: "A" } }],
+      classes: [{ id: "c1", data: { className: "A", teacherId: "t1" } }],
       students: [{ id: "s1", data: { classId: "c1" } }],
     })
 
     const data = await getTeacherData("t1")
 
     expect(data.teacher?.id).toBe("t1")
-    expect(data.classes).toEqual([{ id: "c1", className: "A" }])
+    expect(data.classes).toEqual([{ id: "c1", className: "A", teacherId: "t1" }])
     expect(data.students).toEqual([{ id: "s1", classId: "c1" }])
   })
 

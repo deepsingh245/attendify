@@ -58,7 +58,7 @@ export const TeacherCard: React.FC<TeacherCardProps> = ({ teacher }) => {
       {/* Stats */}
       <div className="grid grid-cols-3 gap-4 text-center border-t border-b border-border py-4">
           <div>
-              <div className="text-xl font-bold">{teacher.classes.length}</div>
+              <div className="text-xl font-bold">{teacher.classCount ?? teacher.classes?.length ?? 0}</div>
               <div className="text-xs text-muted-foreground">Classes</div>
           </div>
           <div>

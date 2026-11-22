@@ -67,7 +67,7 @@ const TeacherOverView = () => {
           (cachedUserData.classes || []).map((c) => [c.id, c.completed])
         )
 
-        const teacherClasses = await getTeacherClasses(cachedUserData.id, cachedUserData.classes);
+        const teacherClasses = await getTeacherClasses(cachedUserData.id);
 
         const dashboardClasses = await Promise.all(
           teacherClasses.map(async (classItem: Class) => {

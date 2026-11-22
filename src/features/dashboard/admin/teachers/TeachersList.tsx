@@ -45,7 +45,7 @@ export const TeachersList: React.FC = () => {
                         ? new Date().getFullYear() - new Date(teacher.createdAt).getFullYear() 
                         : Math.floor(Math.random() * 10) + 1; // Fallback for older data
 
-                    return { ...teacher, attRate, experience };
+                    return { ...teacher, attRate, experience, classCount: teacherClasses.length };
                 });
 
                 setAllTeachers(augmentedTeachers);
@@ -118,7 +118,7 @@ export const TeachersList: React.FC = () => {
                 <div>
                     <h1 className="text-2xl md:text-3xl font-bold tracking-tight text-foreground">Teachers</h1>
                     <p className="text-sm text-muted-foreground mt-1">
-                        {allTeachers.length} staff members across {allTeachers.reduce((acc, t) => acc + t.classes.length, 0)} classes · Academic Year 2025–26
+                        {allTeachers.length} staff members across {allTeachers.reduce((acc, t) => acc + (t.classCount ?? t.classes?.length ?? 0), 0)} classes · Academic Year 2025–26
                     </p>
                 </div>
                 <div className="flex items-center gap-2">

@@ -52,13 +52,18 @@ export const getClassesByIds = async (classIds: string[]): Promise<Class[]> => {
   );
 };
 
-export const getTeacherClasses = async (teacherId: string, classes: Teacher['classes']): Promise<Class[]> => {
+/**
+ * Classes assigned to a teacher. `classes/{id}.teacherId` is the single source of truth
+ * (admins set it, Firestore rules authorise attendance with it); the legacy
+ * `teacher.classes[]` array drifts and is not used for membership.
+ */
+export const getTeacherClasses = async (teacherId: string): Promise<Class[]> => {
+  if (!teacherId) return [];
   try {
-    if (!classes || classes.length === 0) {
-      return [];
-    }
-    // Extract class IDs (Firestore doc ids) from the teacher's classes array
-    return await getClassesByIds(classes.map(c => c.id));
+    const snapshot = await getDocs(
+      buildQuery(Collections.CLASSES, [{ field: 'teacherId', op: '==', value: teacherId }])
+    );
+    return snapshot.docs.map((doc) => ({ ...doc.data(), id: doc.id }) as Class);
   } catch (error) {
     console.error(`Error fetching classes for teacher ${teacherId}:`, error);
     return [];
@@ -90,12 +95,8 @@ export const getTeacherStudents = async (classes: { id: string }[]): Promise<Stu
 export const getTeacherData = async (teacherId: string) => {
   const teacher = await getTeacherById(teacherId);
   if (!teacher) return { teacher: null, classes: [] as Class[], students: [] as Student[] };
-  const teacherClasses = teacher.classes || [];
-  // Students only need the class ids, so both reads can run in parallel.
-  const [classes, students] = await Promise.all([
-    getTeacherClasses(teacherId, teacherClasses),
-    getTeacherStudents(teacherClasses),
-  ]);
+  const classes = await getTeacherClasses(teacherId);
+  const students = await getTeacherStudents(classes);
   return { teacher, classes, students };
 }
 
