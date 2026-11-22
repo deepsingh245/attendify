@@ -2,6 +2,26 @@
 
 Newest first. Each entry records exactly what was run and what happened. `NOT RUN` entries give the reason.
 
+## 2026-11-22 (round 3): scoped attendance, rate helper, logout guard, pickers
+| Gate | Command | Result |
+|---|---|---|
+| Unified gate | `npm run verify` | **PASS (exit 0)**: typecheck 0 errors, lint 0 errors (4 warnings), **131/131 tests in 20 files**, build OK (main chunk 939 kB) |
+| Firestore rules | `npm run test:rules` | **PASS, 112/112** |
+| Migration end to end | `npm run test:migrations` | **PASS, 3/3** |
+| Git safeguards | `npm run test:git-guard` | **PASS, 34/34** |
+
+## 2026-11-22 (later): follow-up fixes on `fixes/audit-hardening`
+Guest logins removed (T-002), teacher classes from `classes.teacherId` (T-029), students can't change their face photo (T-044), data-migration script (T-045).
+
+| Gate | Command | Result |
+|---|---|---|
+| Unified gate | `npm run verify` | **PASS (exit 0)**: typecheck 0 errors, lint 0 errors (same 4 warnings), **116/116 tests in 16 files**, build OK (main chunk 939 kB) |
+| Firestore rules | `npm run test:rules` | **PASS, 112/112** (4 new: teacher `teacherId` query allowed / student denied, student photo change denied / admin allowed) |
+| Migration end to end | `npm run test:migrations` (Firestore emulator) | **PASS, 3/3**: dry run writes nothing; `--apply` makes 4 writes and leaves the conflict alone; a re-run plans 0 writes; refuses to run without `--project` |
+| Git safeguards | `npm run test:git-guard` | **PASS, 34/34** |
+| Credential scan | grep of `src/` for the former guest password and `guestLogin` (pattern deliberately not reproduced here) | no matches (guest *emails* remain only in the `teachersData.ts` mock, without passwords, B-05) |
+| Migration on `attendify-3` | — | **NOT RUN.** It's a production data change; the owner runs it (B-02) |
+
 ## 2026-11-22: end of the audit and fix session (working tree, uncommitted)
 
 | Gate | Command | Result |

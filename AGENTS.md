@@ -18,6 +18,11 @@ Enforcement (do not disable or bypass):
 - `git config core.hooksPath scripts/git-hooks` → `pre-commit`/`pre-push` refuse when run from an agent environment (`CLAUDECODE`, `AI_AGENT`, `CODEX_*`); `commit-msg` rejects AI attribution for everyone.
 - Self-test: `npm run test:git-guard`.
 
+Authorized commit procedure (only when the user explicitly asks for a commit):
+- Do **not** try to relax the guard mid-session. A settings `env` override is only read at session start, and leaving one in place disables the guard for the next session.
+- Prepare the commits as a script (group files, plain messages, no trailers, refuse to run on the wrong branch) and have the user run it in their own terminal. Alternatively, the user starts the session with `ALLOW_AI_GIT_COMMIT=1` and removes it afterwards.
+- Branching and PR flow: `docs/git-workflow.md`. Work goes on a branch cut from `main` and reaches `main` by PR.
+
 ## Code navigation: Graphify first
 Before grepping or reading files cold to answer "where is X / what calls Y / what breaks if I change Z":
 - `graphify query "<question>"`, `graphify explain "<node>"`, `graphify path "A" "B"`, `graphify affected "<fn>"`.

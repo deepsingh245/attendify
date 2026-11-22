@@ -10,6 +10,7 @@ The project had no tests before 2026-11-22. This is what exists now and what eac
 | Component | Vitest + Testing Library + jsdom | `src/**/*.test.tsx` | mocked Firebase modules, `MemoryRouter` | `npm test` |
 | Security rules | `@firebase/rules-unit-testing` 5 + Firestore emulator | `tests/rules/` | local emulator, project `demo-attendify` | `npm run test:rules` (Java 21+) |
 | Repo safeguards | Node script | `scripts/test-git-guard.mjs` | a throwaway temp repo | `npm run test:git-guard` |
+| Data migration | Vitest (pure planner) + Admin SDK against the Firestore emulator | `scripts/migrations/*.test.mjs` | planner: nothing external; runner: local emulator `demo-attendify` | `npm test` (planner), `npm run test:migrations` (end to end) |
 | E2E / UI | **NOT RUN**, see below | — | — | — |
 
 ## Rules for tests

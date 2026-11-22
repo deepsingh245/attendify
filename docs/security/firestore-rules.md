@@ -58,7 +58,7 @@ No student page reads a whole collection, so students get no `list` access to `s
 | admin | `attendance` | create | `bulkDataUtils` (seed) | yes, validated |
 | teacher | `attendance` | batch `set` new `{studentId, classId, date, status}` (auto id); batch `update {status}` only when the status changed; chunks of 500 | `ClassDetail` → `markAttendanceForMultipleStudents` (manual save and face-recognition submit); `markAttendanceForStudent` now delegates to it | yes, own class only, validated |
 | teacher | `students` | update `userName`, `phone`, `profilePictureUrl`, `updatedAt` | `TeacherEditStudentModal` (via `TeacherClassOverview`) | yes, students of own classes only |
-| teacher / student / admin | own `teachers` / `students` / `admins` doc | update `phone`, `additionalEmail`, `address`, `profilePictureUrl`, `updatedAt` | `ProfilePage` → `adminUtils.updateUserProfile(role, uid, ...)` | yes (each within its self-profile allowlist) |
+| teacher / student / admin | own `teachers` / `students` / `admins` doc | update `phone`, `additionalEmail`, `address`, `updatedAt`, plus `profilePictureUrl` for teachers and admins only | `ProfilePage` → `adminUtils.updateUserProfile(role, uid, ...)` | yes (each within its self-profile allowlist) |
 | any | `teachers/{own uid}` when not a teacher | update | old `ProfilePage` → `updateTeacherProfile` path (now replaced) | no |
 
 Not found anywhere in `src/`: a teacher write to their own `classes[].isAttendanceMarkedForToday`. The rules therefore do **not** let teachers change `classes` (see F6).
@@ -89,7 +89,7 @@ Default deny. Every `match` below lists its operations explicitly. Anything else
 - `update`:
   - admin: anything except identity fields and passwords
   - the teacher of `resource.data.classId` (checked through `classes/{classId}.teacherId`): only `userName`, `phone`, `profilePictureUrl`, `updatedAt`
-  - the student on their own doc: only `profilePictureUrl`, `phone`, `address`, `additionalEmail`, `settings`, `lastLogin`, `updatedAt`. Never `role`/`classId`/`classes`/`rollNo`/`isActive`/`faceImages`/`email`.
+  - the student on their own doc: only `phone`, `address`, `additionalEmail`, `settings`, `lastLogin`, `updatedAt`. Never `profilePictureUrl` (face-recognition reference, B-07), `role`/`classId`/`classes`/`rollNo`/`isActive`/`faceImages`/`email`.
 - `delete`: admin.
 
 ### `classes/{classId}`
@@ -147,7 +147,7 @@ The result of the last run is in section 7.
 ## 5. Deploy checklist (for the repo owner; agents must not deploy)
 
 1. **Review** `firestore.rules` and this document. In particular, confirm the known gaps in section 6 are acceptable.
-2. **Fix data first**, or teachers will hit permission errors on legacy data:
+2. **Fix data first**, or teachers will hit permission errors on legacy data: Run the migration script (`npm run migrate -- --project attendify-3`, dry run first, then `--apply`). It handles every item below and reports the conflicts it can't resolve safely.
    - Backfill `classId` on attendance records that lack it (F4).
    - **Blocking:** make sure every class teachers use has `teacherId` set to the teacher's auth uid. The app links teachers to classes through `teachers/{uid}.classes[]`, but the rules authorise attendance writes through `classes/{id}.teacherId`, which teachers can't edit, so the rules deliberately trust that field. The two can disagree today. `bulkDataUtils` never persists `teacherId` (it only sets it on a local object), and `AddClassModal`/`AdminClassDetail` set `teacherId` without updating `teacher.classes`. Any class missing `teacherId` will reject that teacher's attendance saves with permission-denied. `dataIntegrityUtils` only *reports* this; backfill `teacherId` from `teacher.classes[]` before deploying (independent review finding, 2026-11-22; ongoing drift is T-029).
    - Make sure every student has `classId` (and `classes[]`) set.
@@ -187,7 +187,7 @@ These are app access patterns the rules deliberately do **not** allow, or allow 
 | F6 | `teachers.classes[]` | The brief mentions teachers updating `classes[].isAttendanceMarkedForToday`. No such write exists in `src/`. | Teachers **cannot** change their own `classes` array, which would otherwise let them claim classes in their UI. | If the flag is needed, store it outside the teacher doc, e.g. derive it from attendance or keep it on `classes/{id}`, written by the class's teacher with a narrow rule. |
 | F7 | Student → teacher visibility | Students can read the teacher of `classId` and of the first three `classes[]` entries only | A student enrolled in more than three extra classes won't see those teachers in `StudentClasses` (the UI assigns one class today) | Store a public teacher subset (name, subject, photo) on the class doc, then drop student reads of `teachers` entirely. |
 | F8 | Legacy passwords | Teacher docs created by the old `addTeacher` contain plaintext `password` fields. Rules block new or changed passwords and allow removal, but **cannot remove existing ones**. Admins and teachers can still read those docs, and students can read their own class teacher's doc. | Existing passwords remain exposed to anyone who can read the doc | Run a one-off Admin SDK script to `FieldValue.delete()` `password` from every `teachers` and `students` doc, then rotate those passwords. |
-| F9 | Student `profilePictureUrl` | Students may change their own profile photo URL, which face recognition uses as a reference | A student could point it at someone else's face | Consider making `profilePictureUrl` admin/teacher-only for students, or exclude it from face matching. |
+| F9 | Student `profilePictureUrl` | **Resolved 2026-11-22 (B-07):** students can no longer change their own photo. The rules exclude it from the student self-update fields, `pickEditableProfileFields` drops it for students, and `ProfilePage` hides the upload. | Admins and teachers of the class still can. | — |
 | F10 | `isActive` | Rules do not check `isActive`. A deactivated user keeps their access until their profile doc is deleted or their Auth account is disabled. | | Disable the Auth account on deactivation, or add `isActive != false` to the role helpers. |
 | F11 | Role from collection, not claims | Rules work without custom claims, at the cost of `exists()` reads | | Optionally move to custom claims set by an admin Cloud Function (SEC-03 fix 1), then replace `exists()` with `request.auth.token.role`. |
 | F12 | Account creation | Admin-created users still require public email/password sign-up (SEC-04). A self-registered user has no role and is denied everything except reads of their own empty `{collection}/{uid}` paths. | Contained | Move user creation to an Admin SDK callable and disable public sign-up. |
@@ -205,12 +205,12 @@ Last run: 2026-11-22, Windows 11, Node 24.13.0, Java 22, firebase-tools 15.37.0,
 
 ```
 npm run test:rules
- ✓ tests/rules/students.test.ts        (33 tests)
+ ✓ tests/rules/students.test.ts        (35 tests)
  ✓ tests/rules/attendance.test.ts      (27 tests)
  ✓ tests/rules/teachers.test.ts        (27 tests)
- ✓ tests/rules/admins-classes.test.ts  (21 tests)
+ ✓ tests/rules/admins-classes.test.ts  (23 tests)
  Test Files  4 passed (4)
-      Tests  108 passed (108)
+      Tests  112 passed (112)
 ```
 
 The `PERMISSION_DENIED` lines that the Firestore SDK prints to stderr during the run are expected. They come from the `assertFails` cases.

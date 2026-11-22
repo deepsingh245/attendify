@@ -30,3 +30,17 @@
 - Docs: `AGENTS.md`, `CLAUDE.md`, `AI_CONTEXT.md`, `docs/architecture/*`, `docs/audits/*` (5 audits, about 98 findings), `docs/ai/*`, `docs/testing/*`, `docs/security/firestore-rules.md`, `plans/*`.
 - Graphify graph built and refreshed (`graphify-out/`, gitignored).
 - An independent review of the combined diff found 3 issues. All three are fixed or documented: transient-error sign-out, missing `id` on cached profiles, and `classes.teacherId` drift that blocks the rules deploy.
+
+## 2026-11-22 (later): follow-ups on `fixes/audit-hardening`
+- **Branch and commits:** `fixes/audit-hardening` was cut from `origin/main`. The audit work was committed by the owner as 6 logical commits (no AI attribution, not pushed).
+- **T-002:** removed every guest login and the hardcoded credentials from `LoginPage`. Rotating the leaked passwords is still the owner's job (B-01).
+- **T-029:** teachers now get their classes from `classes.teacherId`, the field the rules trust, instead of the drifting `teacher.classes[]`. Newly created or reassigned classes now appear on the teacher's dashboard. Teacher list and card counts use the derived classes.
+- **T-044 / B-07:** students can't change their own face-reference photo (rules, data layer, profile UI).
+- **T-045:** `scripts/migrations/` is a dry-run-by-default Admin SDK migration. It backfills `classes.teacherId` and attendance `classId`, re-keys UTC-dated records (opt-in), merges duplicates, and removes `password` fields. It has a JSON report, conflict detection, unit tests and an emulator end-to-end test.
+- **Docs:** new `docs/git-workflow.md` (branch hierarchy, PR flow, commit procedure). Updated `AGENTS.md`, `BLOCKERS`, `TASKS`, the rules doc, test strategy and verification results. Repaired the corrupted status legend in `TASKS.md`.
+
+## 2026-11-22 (round 3): follow-ups on `fixes/audit-hardening`
+- **T-028 (detail pages):** the class and teacher detail pages read only their own classes' attendance (`getAttendanceForClasses`, chunked `classId in`) instead of the whole collection. The overview pages are T-048 (needs a design choice).
+- **T-036:** `src/lib/attendance.ts` is the single attendance-rate helper (Present and Late count as attended). A rate with no records is "no data", so the pages show "—" instead of an invented 0% or 100%.
+- **T-047:** logging out from the sidebar or navbar with unsaved attendance changes now asks first (`src/lib/unsavedChanges.ts`).
+- **T-023:** every photo file picker is keyboard-reachable with a visible focus ring (edit-student modals, face detection, profile page).

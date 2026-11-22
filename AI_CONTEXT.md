@@ -6,35 +6,35 @@ _Last updated 2026-11-22 by the orchestrator session. Keep this short; link out 
 Attendify: React 18 + Vite + TS SPA for school attendance (admin / teacher / student), with optional face recognition (face-api.js in the browser). Backend is Firebase only: Auth and Firestore on `attendify-3`, Storage on a separate, never-signed-in app (`core-sfh`). Codebase map: `AGENT.md`. Runtime and trust boundaries: `docs/architecture/system-architecture.md`.
 
 ## Rules you must follow
-`AGENTS.md`: no push, no commit unless asked (stage only), no AI attribution, no destructive git. These are enforced by `.claude/hooks/git-guard.mjs` and `scripts/git-hooks/` (`core.hooksPath`). Use Graphify first for navigation (`docs/architecture/graphify-guide.md`; refresh with `graphify update .`). Skills: `docs/ai/skills-registry.md`. Delegation and file ownership: `docs/ai/agent-responsibilities.md`.
+`AGENTS.md`: no push, no commit unless asked (and then via a user-run script, see the procedure there), no AI attribution, no destructive git. These are enforced by `.claude/hooks/git-guard.mjs` and `scripts/git-hooks/` (`core.hooksPath`). Branching: `docs/git-workflow.md` (`main` is the trunk; branch, then PR into `main`). Use Graphify first for navigation (`docs/architecture/graphify-guide.md`; refresh with `graphify update .`). Skills: `docs/ai/skills-registry.md`. Delegation: `docs/ai/agent-responsibilities.md`.
 
 ## Where things are
 | Need | File |
 |---|---|
 | Backlog with status and evidence | `plans/TASKS.md` |
 | What to do next | `plans/CURRENT_SPRINT.md` |
-| Owner decisions blocking work | `plans/BLOCKERS.md` |
+| Owner decisions and actions | `plans/BLOCKERS.md` |
 | Audit findings (SEC / ARCH / CQ / PERF / UX IDs) | `docs/audits/*.md` |
 | Firestore rules design, gaps, deploy checklist | `docs/security/firestore-rules.md` |
+| Data migration (dry run by default) | `scripts/migrations/run.mjs`, `npm run migrate -- --project <id>` |
 | Test layers, latest gate results | `docs/testing/test-strategy.md`, `docs/testing/verification-results.md` |
 
 ## State right now
-- **Working tree is uncommitted** on `fixes/23-may`. The owner reviews and commits. Agent-written files were staged with `git add` per the owner's global rule.
-- Gates: `npm run verify` passes (tsc 0 errors, lint 0 errors, 97 unit tests, build OK). `npm run test:rules` 108/108. `npm run test:git-guard` 34/34.
-- 27 tasks DONE, 7 BLOCKED (owner), 12 BACKLOG. P0/P1 code fixes are done. E2E: NOT RUN (B-06).
+- Branch `fixes/audit-hardening` (from `origin/main`, no upstream, **not pushed**). The audit work is in 6 owner commits; the follow-up work is packaged as 8 more commits in a script the owner runs.
+- Gates: `npm run verify` passes (tsc 0, lint 0 errors, **131 tests**, build OK). `npm run test:rules` **112/112**. `npm run test:migrations` **3/3**. `npm run test:git-guard` 34/34.
+- Rules are **not deployed**, and the migration has **not been run** on production (owner, B-02).
 
-## Key decisions (2026-11-22)
-- Vitest + Testing Library + jsdom added (no prior tests; reuses Vite config). `@firebase/rules-unit-testing@5` and `firebase-tools` added for emulator rules tests (v6 needs firebase 13).
-- Rules authorise attendance writes via `classes/{id}.teacherId`, which teachers can't edit, not via `teacher.classes[]`. **The data must be backfilled before deploy** (T-045a).
-- Attendance dates are local `YYYY-MM-DD` via `src/lib/date.ts`. Upserts key on student + class + date.
-- Role mismatch or missing profile signs the user out; transient lookup errors keep the session.
-- Residual npm audit findings (grpc-js, node-fetch) accepted: Node-only paths not in the browser bundle.
-- `@types/react-router-dom@5` removed (RR7 ships its own types). `graphify-out/` and `.claude/settings.local.json` are gitignored.
+## Key decisions
+- **`classes/{id}.teacherId` is the single source of truth** for which teacher owns a class. The UI (`getTeacherClasses`) and the rules both use it. `teacher.classes[]` is legacy, read only for the `completed` flag.
+- Students can't change `profilePictureUrl` (face-recognition reference), in the rules, the data layer and the UI.
+- No guest or demo logins in code. Demo needs a separate project or explicitly created accounts.
+- Attendance dates are local `YYYY-MM-DD` via `src/lib/date.ts`. Upserts key on student + class + date. The migration re-keys old UTC-dated records only with `--fix-utc-dates`.
+- Test stack: Vitest + Testing Library + jsdom; rules via `@firebase/rules-unit-testing@5` + emulator; migrations via `firebase-admin@13` + emulator. Residual npm audit findings are accepted (Node-only paths).
+- Commits: a mid-session settings `env` override doesn't reach hooks. Use a user-run commit script.
 
 ## Blockers (owner)
-B-01 guest credentials (including a guest **admin**) are public in the bundle, so rotate them · B-02 backfill `classes.teacherId`, then deploy rules and scrub teacher `password` fields · B-03 storage architecture · B-04 server-side roles · B-05 mock/demo features · B-06 E2E environment · B-07 students changing their face-reference photo.
+B-01 rotate leaked guest accounts · B-02 run the migration, then deploy the rules · B-03 storage architecture · B-04 server-side roles · B-05 mock/demo features · B-06 E2E environment.
 
 ## Exact next steps for an agent
-1. T-045: write `scripts/migrations/` data-fix script(s) with the Admin SDK, **dry-run by default**, for the owner to run: teacherId backfill, attendance classId backfill, UTC-date re-keying, duplicate merge.
-2. T-028 scoped attendance queries → T-029 atomic link helper → T-036 attendance % helper.
-3. After each change: `npm run verify`, `graphify update .`, then update `plans/TASKS.md` and this file.
+1. T-034 face-photo delete confirm + Storage delete → T-046 client `markedBy`/`markedAt` → T-041 404 and sidebar active state → T-038 `_headers`. T-048 and T-031/T-032 need a design or visual review.
+2. After each change: `npm run verify` (+ `test:rules` / `test:migrations` if touched), `graphify update .`, then update `plans/TASKS.md` and this file.
