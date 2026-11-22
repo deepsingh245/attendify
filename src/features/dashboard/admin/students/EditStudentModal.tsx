@@ -124,7 +124,7 @@ export function EditStudentModal({ children, student, onSuccess }: EditStudentMo
                 </div>
               )}
             </div>
-            <div>
+            <div className="rounded-sm px-1 focus-within:ring-2 focus-within:ring-ring">
               <Label htmlFor="picture" className="cursor-pointer text-sm font-medium text-blue-500 hover:text-blue-400">
                 Change Picture
               </Label>
@@ -132,7 +132,7 @@ export function EditStudentModal({ children, student, onSuccess }: EditStudentMo
                 id="picture"
                 type="file"
                 accept="image/*"
-                className="hidden"
+                className="sr-only"
                 onChange={handleImageChange}
               />
             </div>

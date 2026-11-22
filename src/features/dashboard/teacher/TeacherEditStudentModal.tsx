@@ -114,6 +114,7 @@ export function TeacherEditStudentModal({
                 </div>
               )}
             </div>
+            <div className="rounded-sm px-1 focus-within:ring-2 focus-within:ring-ring">
             <Label
               htmlFor="teacher-edit-picture"
               className="cursor-pointer text-sm font-medium text-blue-500 hover:text-blue-400"
@@ -124,9 +125,10 @@ export function TeacherEditStudentModal({
               id="teacher-edit-picture"
               type="file"
               accept="image/*"
-              className="hidden"
+              className="sr-only"
               onChange={handleImageChange}
             />
+            </div>
           </div>
 
           {/* Fields */}
