@@ -1,0 +1,8 @@
+#!/bin/sh
+# Agents may never push. Humans are unaffected.
+. "$(dirname "$0")/_agent-env.sh"
+if is_ai_agent; then
+  echo "pre-push: blocked — AI agents are not allowed to push (see AGENTS.md)." >&2
+  exit 1
+fi
+exit 0
