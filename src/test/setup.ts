@@ -7,5 +7,6 @@ configure({ asyncUtilTimeout: 5000 })
 
 afterEach(() => {
   cleanup()
-  localStorage.clear()
+  // Absent in `@vitest-environment node` suites (e.g. scripts/migrations).
+  if (typeof localStorage !== "undefined") localStorage.clear()
 })

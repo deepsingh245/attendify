@@ -7,7 +7,8 @@ export default mergeConfig(
     test: {
       environment: "jsdom",
       setupFiles: ["./src/test/setup.ts"],
-      include: ["src/**/*.test.{ts,tsx}", "functions/src/**/*.test.ts"],
+      include: ["src/**/*.test.{ts,tsx}", "functions/src/**/*.test.ts", "scripts/**/*.test.mjs"],
+      exclude: ["**/node_modules/**", "**/*.emulator.test.mjs"],
       restoreMocks: true,
       testTimeout: 20000,
     },
