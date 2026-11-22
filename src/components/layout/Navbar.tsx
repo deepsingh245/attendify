@@ -14,6 +14,7 @@ import { logout } from "@/firebase/firebaseUtils";
 import { useNavigate, useLocation } from "react-router-dom";
 import { useSidebar } from "@/components/ui/sidebar";
 import { getCachedUser, getCachedUserRole } from "@/lib/utils";
+import { confirmDiscardUnsaved } from "@/lib/unsavedChanges";
 
 const NavBar = () => {
   const navigate = useNavigate();
@@ -34,6 +35,7 @@ const NavBar = () => {
   const initials = cachedUser?.userName?.charAt(0).toUpperCase() || cachedUser?.displayName?.charAt(0).toUpperCase() || 'A';
 
   const logoutHandler = () => {
+    if (!confirmDiscardUnsaved()) return;
     logout();
   };
 

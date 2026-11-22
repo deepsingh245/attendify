@@ -16,6 +16,7 @@ import GlobalLoader from "@/components/ui/global-loader";
 import StatCard from "@/components/shared/StatCard";
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 import { dangerToast, getCachedUser, successToast } from "@/lib/utils";
+import { setUnsavedChanges } from "@/lib/unsavedChanges";
 import { toDateKey } from "@/lib/date";
 import {
   AlertDialog,
@@ -167,6 +168,12 @@ const ClassDetail = () => {
   }, [studentsInClass, attendanceRecords, attendanceStats, todayKey]);
 
   // ─── Unsaved data guards ──────────────────────────────────────────────────
+
+  // Logout buttons live outside the router's blocker; publish the flag so they can warn.
+  useEffect(() => {
+    setUnsavedChanges(hasUnsavedChanges);
+    return () => setUnsavedChanges(false);
+  }, [hasUnsavedChanges]);
 
   // Browser close / refresh guard
   useEffect(() => {

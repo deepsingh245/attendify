@@ -16,6 +16,7 @@ import { Link, useLocation } from "react-router-dom";
 import { getAuth, onAuthStateChanged } from 'firebase/auth';
 import { User, Shield, GraduationCap, Ticket, User2Icon, LayoutDashboard, CalendarCheck, Clock, BookOpen, History } from "lucide-react";
 import { getCachedUser } from "@/lib/utils";
+import { confirmDiscardUnsaved } from "@/lib/unsavedChanges";
 import { logout } from "@/firebase/firebaseUtils";
 
 export function AppSidebar({ ...props }) {
@@ -137,6 +138,7 @@ export function AppSidebar({ ...props }) {
             className="w-full flex items-center gap-3 px-3 py-2 rounded-md bg-sidebar-accent/30 hover:bg-sidebar-accent text-sidebar-foreground text-sm"
             aria-label="Log out"
             onClick={async () => {
+              if (!confirmDiscardUnsaved()) return;
               try {
                 await logout();
               } catch (err) {

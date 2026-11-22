@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { LOCAL_STORAGE_KEYS } from "@/constants/constants"
+import { hasUnsavedChanges } from "@/lib/unsavedChanges"
 import type { AttendanceRecord, Student } from "@/firebase/interfaces/user.interface"
 
 const getTeacherById = vi.fn()
@@ -105,9 +106,12 @@ describe("ClassDetail (teacher attendance)", () => {
     // Re-marking an already-saved status is not a change.
     fireEvent.click(screen.getByRole("button", { name: "Mark Student 1 present" }))
     fireEvent.click(absent)
+    // Logout buttons can see the pending change (they live outside the router blocker).
+    await waitFor(() => expect(hasUnsavedChanges()).toBe(true))
     fireEvent.click(screen.getByRole("button", { name: "Save Attendance" }))
 
     await waitFor(() => expect(successToast).toHaveBeenCalled())
+    await waitFor(() => expect(hasUnsavedChanges()).toBe(false))
     expect(markAttendanceForMultipleStudents).toHaveBeenCalledWith([
       { studentId: "s2", classId: "c1", date: toDateKey(), status: "Absent" },
     ])
