@@ -87,13 +87,12 @@ const handleSave = async () => {
     const updatedData = { ...formData };
 
     // 1. Upload profile image if provided
-    if (formData.profilePictureUrl instanceof File) {
+    if (formData.profilePictureUrl instanceof File && currentUser.role !== 'student') {
       try {
-        const role = currentUser.role;
-        const storagePath =
-          role === 'teacher' ? StoragePaths.teacherProfile(currentUser.id) :
-          role === 'admin'   ? StoragePaths.adminProfile(currentUser.id) :
-                               StoragePaths.studentProfile(currentUser.id);
+        // Students never reach here: their photo is managed by staff.
+        const storagePath = currentUser.role === 'teacher'
+          ? StoragePaths.teacherProfile(currentUser.id)
+          : StoragePaths.adminProfile(currentUser.id);
 
         const uploadResult = await uploadFileToFirebaseStorage(formData.profilePictureUrl, storagePath);
         updatedData.profilePictureUrl = uploadResult.url;
@@ -187,16 +186,21 @@ const handleSave = async () => {
                   {String(currentUser.userName || 'U').charAt(0).toUpperCase()}
                 </AvatarFallback>
               </Avatar>
-              {isEditing && (
-                <label className="absolute bottom-0 right-0 bg-white text-gray-900 rounded-full p-2 cursor-pointer hover:bg-gray-100 transition">
-                  <Upload className="h-4 w-4" />
+              {isEditing && currentUser.role !== 'student' && (
+                <label className="absolute bottom-0 right-0 bg-white text-gray-900 rounded-full p-2 cursor-pointer hover:bg-gray-100 transition focus-within:ring-2 focus-within:ring-ring">
+                  <Upload className="h-4 w-4" aria-hidden="true" />
                   <input
                     type="file"
                     accept="image/*"
+                    aria-label="Upload profile photo"
                     onChange={handleProfilePictureChange}
-                    className="hidden"
+                    className="sr-only"
                   />
                 </label>
+              )}
+              {isEditing && currentUser.role === 'student' && (
+                // The photo is the student's face-recognition reference, so only staff may change it.
+                <p className="mt-2 max-w-[8rem] text-xs text-white/80">Ask your teacher or admin to update your photo.</p>
               )}
             </div>
 

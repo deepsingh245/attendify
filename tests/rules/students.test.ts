@@ -75,14 +75,27 @@ describe("students: create", () => {
 describe("students: update", () => {
   it("student can update harmless own-profile fields", async () => {
     await assertSucceeds(updateDoc(doc(dbFor(env, "student1"), "students", UID.student1), {
-      phone: "555-0100", profilePictureUrl: "https://example.test/p.jpg",
+      phone: "555-0100",
       settings: { theme: "dark", notifications: true }, updatedAt: "2026-11-22T00:00:00.000Z",
     }))
   })
   it("student can save the ProfilePage payload (updateUserProfile)", async () => {
     await assertSucceeds(updateDoc(doc(dbFor(env, "student1"), "students", UID.student1), {
       phone: "555-0101", additionalEmail: "alt@example.test", address: "2 Road",
-      profilePictureUrl: "https://example.test/p2.jpg", updatedAt: "2026-11-22T01:00:00.000Z",
+      updatedAt: "2026-11-22T01:00:00.000Z",
+    }))
+  })
+  it("student cannot change their own face-reference photo (profilePictureUrl)", async () => {
+    await assertFails(updateDoc(doc(dbFor(env, "student1"), "students", UID.student1), {
+      profilePictureUrl: "https://example.test/someone-else.jpg",
+    }))
+    await assertFails(updateDoc(doc(dbFor(env, "student1"), "students", UID.student1), {
+      phone: "555-0102", profilePictureUrl: "https://example.test/someone-else.jpg",
+    }))
+  })
+  it("admin can still set a student's photo", async () => {
+    await assertSucceeds(updateDoc(doc(dbFor(env, "admin"), "students", UID.student1), {
+      profilePictureUrl: "https://example.test/approved.jpg",
     }))
   })
   it("admin can query students of several classes (getTeacherStudents: classId in [...])", async () => {

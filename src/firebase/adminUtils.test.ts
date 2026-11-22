@@ -51,6 +51,11 @@ describe("pickEditableProfileFields", () => {
   it("skips non-string values such as an un-uploaded File", () => {
     expect(pickEditableProfileFields({ phone: "1", profilePictureUrl: new Blob() })).toEqual({ phone: "1" })
   })
+
+  it("never lets a student change their own face-reference photo", () => {
+    expect(pickEditableProfileFields({ phone: "1", profilePictureUrl: "https://img" }, "student")).toEqual({ phone: "1" })
+    expect(pickEditableProfileFields({ profilePictureUrl: "https://img" }, "teacher")).toEqual({ profilePictureUrl: "https://img" })
+  })
 })
 
 describe("updateUserProfile", () => {
@@ -76,5 +81,10 @@ describe("updateUserProfile", () => {
   it("refuses unknown roles without writing", async () => {
     await expect(updateUserProfile("guest", "u1", { phone: "1" })).rejects.toThrow(/unknown role/)
     expect(updateDocument).not.toHaveBeenCalled()
+  })
+
+  it("drops a student-submitted photo before writing", async () => {
+    await updateUserProfile("student", "s1", { phone: "1", profilePictureUrl: "https://img" })
+    expect(Object.keys(updateDocument.mock.calls[0][2]).sort()).toEqual(["phone", "updatedAt"])
   })
 })

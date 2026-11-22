@@ -186,7 +186,9 @@ service cloud.firestore {
             && onlyChanges(['userName', 'profilePictureUrl', 'phone', 'updatedAt']))
         // Student: harmless own-profile fields only. Never role/classId/
         // classes/rollNo/isActive/faceImages/email.
-        || (isSelf(studentId) && onlyChanges(selfProfileFields()));
+        // profilePictureUrl is excluded: it is the face-recognition reference, so a
+        // student swapping it could be marked present by someone else's face.
+        || (isSelf(studentId) && onlyChanges(selfProfileFields().removeAll(['profilePictureUrl'])));
 
       allow delete: if isAdmin();
     }

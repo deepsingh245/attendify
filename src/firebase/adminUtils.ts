@@ -70,10 +70,17 @@ export const getProfileCollection = (role: string | null | undefined): string | 
     ? PROFILE_COLLECTIONS[role as ProfileRole]
     : null;
 
-/** Keeps only the editable profile fields that hold string values. */
-export const pickEditableProfileFields = (data: Record<string, unknown>): EditableProfileData => {
+/**
+ * Keeps only the editable profile fields that hold string values. Students may not
+ * change profilePictureUrl themselves: it is their face-recognition reference.
+ */
+export const pickEditableProfileFields = (
+  data: Record<string, unknown>,
+  role?: string | null
+): EditableProfileData => {
   const picked: EditableProfileData = {};
   for (const field of EDITABLE_PROFILE_FIELDS) {
+    if (role === 'student' && field === 'profilePictureUrl') continue;
     const value = data[field];
     if (typeof value === 'string') picked[field] = value;
   }
@@ -93,7 +100,7 @@ export const updateUserProfile = async (
   if (!collectionName) {
     throw new Error(`Cannot update profile for unknown role "${role}"`);
   }
-  const payload = { ...pickEditableProfileFields(data), updatedAt: new Date().toISOString() };
+  const payload = { ...pickEditableProfileFields(data, role), updatedAt: new Date().toISOString() };
   await updateDocument(collectionName, userId, payload);
   return payload;
 };
