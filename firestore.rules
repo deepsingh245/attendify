@@ -9,6 +9,9 @@ rules_version = '2';
 //   fields are never trusted for authorization.
 // - Only admins can create user profile docs (students/teachers). Nobody can
 //   create admins docs from the client.
+// - Public demo accounts (demoAccounts/{uid} exists) are read-only. The one
+//   exception: a demo teacher may mark attendance for their own classes.
+//   demoAccounts docs are created by scripts/demo/setup.mjs (Admin SDK).
 // - These rules are NOT referenced from firebase.json yet. Review them, then
 //   follow the deploy checklist in docs/security/firestore-rules.md.
 
@@ -41,6 +44,25 @@ service cloud.firestore {
 
     function isStudent() {
       return signedIn() && exists(docPath('students', request.auth.uid));
+    }
+
+    // Public demo login: may read like its role, but may not change anything
+    // (except attendance by a demo teacher, see attendance/{recordId}).
+    function isDemo() {
+      return signedIn() && exists(docPath('demoAccounts', request.auth.uid));
+    }
+
+    // Demo students created by scripts/demo/setup.mjs: demo-student, demo-student-NNN.
+    // The public demo teacher may only write attendance for these, so its shared
+    // credentials can't add records to real students. A pattern check (instead of
+    // a get() per student) keeps 30-student batch saves within the rules' doc-read limit.
+    function isDemoStudentId(studentId) {
+      return studentId is string && studentId.matches('^demo-student(-[0-9]+)?$');
+    }
+
+    // Admin with write access (demo admins are read-only).
+    function isWritingAdmin() {
+      return isAdmin() && !isDemo();
     }
 
     // Caller's own student profile (only call after isStudent()).
@@ -126,7 +148,7 @@ service cloud.firestore {
       allow create, delete: if false;
 
       // An admin may edit their own profile, never role/id/email/isActive.
-      allow update: if isSelf(adminId) && isAdmin()
+      allow update: if isSelf(adminId) && isWritingAdmin()
         && identityUnchanged()
         && !changedKeys().hasAny(['email', 'isActive'])
         && noPasswordChange();
@@ -146,18 +168,18 @@ service cloud.firestore {
       allow list: if isAdmin();
 
       // Admin creates teacher profiles (teachersUtils.addTeacher, secondary auth app).
-      allow create: if isAdmin()
+      allow create: if isWritingAdmin()
         && request.resource.data.get('role', null) == 'teacher'
         && request.resource.data.get('id', null) == teacherId
         && noPasswordOnCreate();
 
-      allow update: if
+      allow update: if !isDemo() && (
         // Admin: anything except identity fields / passwords.
         (isAdmin() && identityUnchanged() && noPasswordChange())
         // Teacher: own profile fields only (ProfilePage.tsx).
-        || (isSelf(teacherId) && onlyChanges(selfProfileFields().concat(['userName'])));
+        || (isSelf(teacherId) && onlyChanges(selfProfileFields().concat(['userName']))));
 
-      allow delete: if isAdmin();
+      allow delete: if isWritingAdmin();
     }
 
     // ---------------------------------------------------------------------
@@ -171,12 +193,12 @@ service cloud.firestore {
       allow list: if isAdmin() || isTeacher();
 
       // Admin creates student profiles (studentUtils.addStudent, secondary auth app).
-      allow create: if isAdmin()
+      allow create: if isWritingAdmin()
         && request.resource.data.get('role', null) == 'student'
         && request.resource.data.get('id', null) == studentId
         && noPasswordOnCreate();
 
-      allow update: if
+      allow update: if !isDemo() && (
         // Admin: anything except identity fields / passwords (EditStudentModal,
         // AdminStudentDetail faceImages, AddStudentModal profilePictureUrl).
         (isAdmin() && identityUnchanged() && noPasswordChange())
@@ -188,9 +210,9 @@ service cloud.firestore {
         // classes/rollNo/isActive/faceImages/email.
         // profilePictureUrl is excluded: it is the face-recognition reference, so a
         // student swapping it could be marked present by someone else's face.
-        || (isSelf(studentId) && onlyChanges(selfProfileFields().removeAll(['profilePictureUrl'])));
+        || (isSelf(studentId) && onlyChanges(selfProfileFields().removeAll(['profilePictureUrl']))));
 
-      allow delete: if isAdmin();
+      allow delete: if isWritingAdmin();
     }
 
     // ---------------------------------------------------------------------
@@ -201,7 +223,7 @@ service cloud.firestore {
       allow get: if isAdmin() || isTeacher() || (isStudent() && enrolledIn(classId));
       // TeacherClasses.tsx and getTeacherClasses() query the collection.
       allow list: if isAdmin() || isTeacher();
-      allow create, update, delete: if isAdmin();
+      allow create, update, delete: if isWritingAdmin();
     }
 
     // ---------------------------------------------------------------------
@@ -233,17 +255,31 @@ service cloud.firestore {
         || (signedIn() && resource.data.studentId == request.auth.uid);
 
       // Only the class's assigned teacher (or an admin) may record attendance.
+      // A demo teacher may, for their own (demo) classes; a demo admin may not.
       allow create: if validAttendance(request.resource.data)
-        && (isAdmin() || (isTeacher() && teachesClass(request.resource.data.classId)));
+        && (isWritingAdmin()
+            || (isTeacher()
+                && teachesClass(request.resource.data.classId)
+                && (!isDemo() || isDemoStudentId(request.resource.data.studentId))));
 
       // Teachers may only flip status (plus audit fields) on records of their own class.
       allow update: if validAttendance(request.resource.data)
-        && (isAdmin()
+        && (isWritingAdmin()
             || (isTeacher()
                 && teachesClass(resource.data.get('classId', null))
+                && (!isDemo() || isDemoStudentId(resource.data.get('studentId', null)))
                 && onlyChanges(['status', 'markedBy', 'markedAt'])));
 
-      allow delete: if isAdmin();
+      allow delete: if isWritingAdmin();
+    }
+
+    // ---------------------------------------------------------------------
+    // demoAccounts/{uid}: marks public demo logins (managed by the Admin SDK)
+    // ---------------------------------------------------------------------
+    match /demoAccounts/{uid} {
+      // appRoutes reads its own marker to show the demo banner.
+      allow get: if isSelf(uid);
+      allow list, create, update, delete: if false;
     }
   }
 }

@@ -23,6 +23,9 @@ vi.mock("./firebase/adminUtils", () => ({ getAdminById: (id: string) => getAdmin
 vi.mock("@/firebase/teachersUtils", () => ({ getTeacherById: (id: string) => getTeacherById(id) }))
 vi.mock("@/firebase/studentUtils", () => ({ getStudentById: (id: string) => getStudentById(id) }))
 
+const isDemoAccount = vi.fn()
+vi.mock("@/firebase/demoUtils", () => ({ isDemoAccount: (uid: string) => isDemoAccount(uid) }))
+
 vi.mock("@/lib/utils", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/utils")>()),
   dangerToast: vi.fn(),
@@ -38,11 +41,12 @@ vi.mock("@/features/dashboard/admin/AdminOverview", () => ({ default: () => <p>a
 
 import AppRoutes from "./appRoutes"
 import { LOCAL_STORAGE_KEYS } from "@/constants/constants"
+import { getDemoRole, setDemoSession } from "@/lib/demo"
 
-async function signInAs(role: string, uid = "uid-1") {
+async function signInAs(role: string, uid = "uid-1", path = "/") {
   localStorage.setItem(LOCAL_STORAGE_KEYS.ROLE, role)
   render(
-    <MemoryRouter initialEntries={["/"]}>
+    <MemoryRouter initialEntries={[path]}>
       <AppRoutes />
     </MemoryRouter>
   )
@@ -58,6 +62,8 @@ describe("AppRoutes auth resolution", { timeout: 20000 }, () => {
     getAdminById.mockReset()
     getTeacherById.mockReset()
     getStudentById.mockReset()
+    isDemoAccount.mockReset().mockResolvedValue(false)
+    setDemoSession(null)
     vi.spyOn(console, "error")
   })
 
@@ -68,6 +74,31 @@ describe("AppRoutes auth resolution", { timeout: 20000 }, () => {
     expect(await screen.findByText("admin home")).toBeInTheDocument()
     expect(JSON.parse(localStorage.getItem(LOCAL_STORAGE_KEYS.USER)!)).toMatchObject({ id: "uid-42", role: "admin" })
     expect(logout).not.toHaveBeenCalled()
+  })
+
+  it("marks a demo account's session read-only and caches isDemo", async () => {
+    getAdminById.mockResolvedValue({ role: "admin", userName: "Demo" })
+    isDemoAccount.mockResolvedValue(true)
+    await signInAs("admin", "demo-admin")
+
+    expect(await screen.findByText("admin home")).toBeInTheDocument()
+    expect(isDemoAccount).toHaveBeenCalledWith("demo-admin")
+    expect(getDemoRole()).toBe("admin")
+    expect(JSON.parse(localStorage.getItem(LOCAL_STORAGE_KEYS.USER)!)).toMatchObject({ id: "demo-admin", isDemo: true })
+
+    await act(async () => {
+      await authCallback?.(null)
+    })
+    expect(getDemoRole()).toBeNull()
+  })
+
+  it("leaves a normal account writable", async () => {
+    getAdminById.mockResolvedValue({ role: "admin", userName: "A" })
+    await signInAs("admin")
+
+    expect(await screen.findByText("admin home")).toBeInTheDocument()
+    expect(getDemoRole()).toBeNull()
+    expect(JSON.parse(localStorage.getItem(LOCAL_STORAGE_KEYS.USER)!)).not.toHaveProperty("isDemo")
   })
 
   it("signs out when the profile for the chosen role is missing", async () => {
@@ -95,5 +126,27 @@ describe("AppRoutes auth resolution", { timeout: 20000 }, () => {
     expect(await screen.findByText("login page")).toBeInTheDocument()
     expect(logout).not.toHaveBeenCalled()
     expect(localStorage.getItem(LOCAL_STORAGE_KEYS.ROLE)).toBe("student")
+  })
+
+  it("shows a 404 page for an unknown path when signed in", async () => {
+    getAdminById.mockResolvedValue({ role: "admin", userName: "A" })
+    await signInAs("admin", "uid-1", "/admin/does-not-exist")
+
+    expect(await screen.findByRole("heading", { name: "Page not found" })).toBeInTheDocument()
+    expect(screen.getByText("/admin/does-not-exist")).toBeInTheDocument()
+    expect(screen.getByRole("link", { name: "Go to your dashboard" })).toHaveAttribute("href", "/")
+  })
+
+  it("sends a signed-out visitor on an unknown path to login", async () => {
+    render(
+      <MemoryRouter initialEntries={["/nope"]}>
+        <AppRoutes />
+      </MemoryRouter>
+    )
+    await act(async () => {
+      await authCallback?.(null)
+    })
+
+    expect(await screen.findByText("login page")).toBeInTheDocument()
   })
 })

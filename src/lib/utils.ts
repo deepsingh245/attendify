@@ -2,6 +2,7 @@ import { clsx, type ClassValue } from "clsx"
 import { toast } from "sonner";
 import { twMerge } from "tailwind-merge"
 import { LOCAL_STORAGE_KEYS } from "@/constants/constants";
+import { wasJustBlockedByDemo } from "@/lib/demo";
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
@@ -62,6 +63,8 @@ export const getCachedUserRole = () => {
 };
 
 export const dangerToast = (message: string, options?: { position?: "top-center" | "top-left" | "top-right" | "bottom-center" | "bottom-left" | "bottom-right" }) => {
+  // A demo write was just refused and already explained; skip the generic "Failed to ..." toast.
+  if (wasJustBlockedByDemo()) return;
   toast.error(message, {
     position: "top-center",
     richColors: true,

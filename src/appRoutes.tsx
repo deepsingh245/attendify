@@ -4,11 +4,14 @@ import { getAuth, onAuthStateChanged } from "firebase/auth";
 import PrivateRoute from "@/guards/PrivateRoute";
 import AppLayout from "@/components/layout/AppLayout";
 import LoginPage from "@/pages/LoginPage";
+import NotFoundPage from "@/pages/NotFoundPage";
 import { getTeacherById } from "@/firebase/teachersUtils";
 import { getStudentById } from "@/firebase/studentUtils";
 import { Teacher, Student, Admin } from "@/firebase/interfaces/user.interface";
 import { getAdminById } from "./firebase/adminUtils";
 import { logout } from "@/firebase/firebaseUtils";
+import { isDemoAccount } from "@/firebase/demoUtils";
+import { setDemoSession, type DemoRole } from "@/lib/demo";
 import GlobalLoader from "./components/ui/global-loader";
 
 // Route pages are split into their own chunks so each role only downloads what it
@@ -52,6 +55,7 @@ useEffect(() => {
     setResolvingUser(true);
 
     if (!firebaseUser) {
+      setDemoSession(null);
       setUser(null);
       setResolvingUser(false);
       return;
@@ -86,6 +90,7 @@ useEffect(() => {
             ? `No ${role} account found for this email. Check the selected role and try again.`
             : "User role not recognized. Please log in again."
         );
+        setDemoSession(null);
         setUser(null);
         await logout().catch((logoutErr) => console.error("Error signing out:", logoutErr));
         // Lets the login form reset its "Signing in..." state.
@@ -93,8 +98,11 @@ useEffect(() => {
         return;
       }
 
+      // Public demo accounts are read-only (enforced by the rules; mirrored in the UI).
+      const isDemo = await isDemoAccount(firebaseUser.uid);
+      setDemoSession(isDemo ? (role as DemoRole) : null);
       // Profile docs may predate the `id` field; the auth uid is the doc id.
-      setUser({ ...resolvedUser, id: firebaseUser.uid });
+      setUser({ ...resolvedUser, id: firebaseUser.uid, ...(isDemo ? { isDemo: true } : {}) });
     } catch (err) {
       // Likely transient (offline, network). Keep the Firebase session and cached role
       // so a reload can retry instead of forcing the user to re-enter their password.
@@ -130,6 +138,12 @@ useEffect(() => {
     if (roleClaim === "student") return <Navigate to="/student" replace />;
 
     return <Navigate to="/login" replace />;
+  }
+
+  function NotFoundRoute() {
+    if (resolvingUser) return null;
+    if (!currentUser) return <Navigate to="/login" replace />;
+    return <NotFoundPage />;
   }
 
   return (
@@ -200,8 +214,8 @@ useEffect(() => {
           <Route path="/student/profile" element={<ProfilePage />} />
         </Route>
 
-        {/* catch-all unknown routes and send users to their role home */}
-        <Route path="*" element={<RoleBasedHome />} />
+        {/* Unknown routes: a 404 inside the app shell for signed-in users, login otherwise. */}
+        <Route path="*" element={<NotFoundRoute />} />
       </Route>
     </Routes>
     </Suspense>

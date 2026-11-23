@@ -15,7 +15,9 @@
     "test:git-guard": "node scripts/test-git-guard.mjs",
     "verify": "npm run typecheck && npm run lint && npm run test && npm run build",
     "test:migrations": "firebase emulators:exec --only firestore --project demo-attendify \"vitest run -c vitest.migrations.config.ts\"",
-    "migrate": "node scripts/migrations/run.mjs"
+    "test:demo": "firebase emulators:exec --only firestore,auth --project demo-attendify \"vitest run -c vitest.demo.config.ts\"",
+    "migrate": "node scripts/migrations/run.mjs",
+    "demo:setup": "node scripts/demo/setup.mjs"
   },
   "dependencies": {
     "@radix-ui/react-alert-dialog": "^1.1.15",

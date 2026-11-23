@@ -6,6 +6,13 @@ vi.mock("@/firebase/firebaseUtils", () => ({
   resetPassword: vi.fn(),
 }))
 
+// Demo logins come from build env; tests set them explicitly.
+let demoAccounts: { role: "admin" | "teacher" | "student"; email: string; password: string }[] = []
+vi.mock("@/lib/demo", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/demo")>()),
+  getDemoAccounts: () => demoAccounts,
+}))
+
 vi.mock("@/lib/utils", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/utils")>()
   return {
@@ -31,6 +38,8 @@ function openTeacherLogin() {
 // Radix + full-page renders can be slow on a cold, busy jsdom worker; allow headroom over the 5s default.
 describe("LoginPage", { timeout: 20000 }, () => {
   beforeEach(() => {
+    demoAccounts = []
+    vi.mocked(login).mockReset()
     resetPasswordMock.mockReset()
     dangerToastMock.mockReset()
     successToastMock.mockReset()
@@ -113,9 +122,41 @@ describe("LoginPage", { timeout: 20000 }, () => {
     await waitFor(() => expect(screen.getByRole("button", { name: /^sign in$/i })).toBeEnabled())
   })
 
-  it("offers no guest login on the role picker or the login form", () => {
-    openTeacherLogin()
-    expect(screen.queryByRole("button", { name: /guest/i })).not.toBeInTheDocument()
-    expect(screen.queryByText(/guest/i)).not.toBeInTheDocument()
+  it("offers no demo login when no demo accounts are configured", () => {
+    render(<LoginPage />)
+    expect(screen.queryByRole("button", { name: /demo/i })).not.toBeInTheDocument()
+    expect(screen.queryByText(/try a read-only demo/i)).not.toBeInTheDocument()
+  })
+
+  it("signs in with the configured demo account and role in one click", async () => {
+    demoAccounts = [
+      { role: "admin", email: "demo-admin@example.com", password: "pw123456" },
+      { role: "teacher", email: "demo-teacher@example.com", password: "pw123456" },
+    ]
+    vi.mocked(login).mockResolvedValue({} as Awaited<ReturnType<typeof login>>)
+    render(<LoginPage />)
+
+    expect(screen.queryByRole("button", { name: "Try the demo as Student" })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", { name: "Try the demo as Teacher" }))
+
+    expect(login).toHaveBeenCalledWith("demo-teacher@example.com", "pw123456")
+    expect(localStorage.getItem("attendify_role")).toBe("teacher")
+    expect(await screen.findByText(/signing in/i)).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Try the demo as Admin" })).toBeDisabled()
+
+    window.dispatchEvent(new Event("attendifyAuthFailed"))
+    await waitFor(() => expect(screen.getByRole("button", { name: "Try the demo as Admin" })).toBeEnabled())
+    expect(screen.getByRole("button", { name: "Try the demo as Teacher" })).toHaveTextContent("Demo Teacher")
+  })
+
+  it("shows the sign-in error and re-enables the demo buttons when demo login fails", async () => {
+    demoAccounts = [{ role: "student", email: "demo-student@example.com", password: "pw123456" }]
+    vi.mocked(login).mockRejectedValue({ code: "auth/invalid-credential" })
+    render(<LoginPage />)
+
+    fireEvent.click(screen.getByRole("button", { name: "Try the demo as Student" }))
+
+    await waitFor(() => expect(dangerToastMock).toHaveBeenCalledTimes(1))
+    expect(screen.getByRole("button", { name: "Try the demo as Student" })).toBeEnabled()
   })
 })

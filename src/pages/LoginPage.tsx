@@ -7,6 +7,7 @@ import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { login, resetPassword } from '@/firebase/firebaseUtils';
 import { getAuthErrorMessage, LOCAL_STORAGE_KEYS } from '@/constants/constants';
 import { dangerToast, successToast } from '@/lib/utils';
+import { getDemoAccounts, type DemoAccount } from '@/lib/demo';
 
 
 
@@ -22,6 +23,8 @@ const LoginPage: React.FC = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [selectedRole, setSelectedRole] = useState<Role>(null);
+  const [demoAccounts] = useState(getDemoAccounts);
+  const [demoSigningIn, setDemoSigningIn] = useState<DemoAccount['role'] | null>(null);
   const [isVisible, setIsVisible] = useState(false);
 
   useEffect(() => {
@@ -42,7 +45,10 @@ const LoginPage: React.FC = () => {
 
   // appRoutes signs the user out and fires this when the profile for the chosen role can't be resolved.
   useEffect(() => {
-    const handleAuthFailed = () => setLoading(false);
+    const handleAuthFailed = () => {
+      setLoading(false);
+      setDemoSigningIn(null);
+    };
     window.addEventListener('attendifyAuthFailed', handleAuthFailed);
     return () => window.removeEventListener('attendifyAuthFailed', handleAuthFailed);
   }, []);
@@ -73,25 +79,33 @@ const LoginPage: React.FC = () => {
     }
   };
 
+  // Stores the chosen role (appRoutes resolves the profile from it), then signs in.
+  // AppRoutes redirects once the profile resolves, or fires attendifyAuthFailed.
+  const signIn = async (role: Role, signInEmail: string, signInPassword: string) => {
+    setLoading(true);
+    try {
+      if (role) localStorage.setItem(LOCAL_STORAGE_KEYS.ROLE, role);
+      window.dispatchEvent(new Event('attendifyRoleChanged'));
+      await login(signInEmail, signInPassword);
+    } catch (err: unknown) {
+      dangerToast(getAuthErrorMessage(err));
+      setLoading(false);
+      setDemoSigningIn(null);
+    }
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!email || !password) {
       dangerToast('Email and password are required.');
       return;
     }
-    setLoading(true);
-    (async () => {
-      try {
-        if (selectedRole) localStorage.setItem(LOCAL_STORAGE_KEYS.ROLE, selectedRole);
-        window.dispatchEvent(new Event('attendifyRoleChanged'));
-        await login(email, password);
-        // AppRoutes will automatically redirect when currentUser is set
-      } catch (err: unknown) {
-        const message = getAuthErrorMessage(err);
-        dangerToast(message);
-        setLoading(false);
-      }
-    })();
+    void signIn(selectedRole, email, password);
+  };
+
+  const handleDemoLogin = (account: DemoAccount) => {
+    setDemoSigningIn(account.role);
+    void signIn(account.role, account.email, account.password);
   };
 
   return (
@@ -190,6 +204,31 @@ const LoginPage: React.FC = () => {
                       );
                     })}
                   </div>
+
+                  {demoAccounts.length > 0 && (
+                    <div className="mt-8">
+                      <div className="flex items-center gap-3 text-xs text-slate-500 dark:text-slate-400">
+                        <span className="h-px flex-1 bg-slate-200 dark:bg-slate-800" />
+                        <span>Just looking? Try a read-only demo</span>
+                        <span className="h-px flex-1 bg-slate-200 dark:bg-slate-800" />
+                      </div>
+                      <div className="mt-3 grid grid-cols-3 gap-2">
+                        {demoAccounts.map((account) => (
+                          <Button
+                            key={account.role}
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            disabled={loading}
+                            aria-label={`Try the demo as ${roleDisplay[account.role].title}`}
+                            onClick={() => handleDemoLogin(account)}
+                          >
+                            {demoSigningIn === account.role ? 'Signing in...' : `Demo ${roleDisplay[account.role].title}`}
+                          </Button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
               ) : (
                 <div className="p-6 sm:p-8 animate-in fade-in slide-in-from-right-8 duration-500">
