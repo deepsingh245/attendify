@@ -18,6 +18,7 @@ import { User, Shield, GraduationCap, Ticket, User2Icon, LayoutDashboard, Calend
 import { getCachedUser } from "@/lib/utils";
 import { confirmDiscardUnsaved } from "@/lib/unsavedChanges";
 import { logout } from "@/firebase/firebaseUtils";
+import { activeNavPath } from "@/lib/navigation";
 
 export function AppSidebar({ ...props }) {
   const { state } = useSidebar();
@@ -80,6 +81,8 @@ export function AppSidebar({ ...props }) {
     ];
   }
 
+  const activePath = activeNavPath(pathname, menuRoutes.map((r) => r.path));
+
   return (
     <Sidebar collapsible="icon" {...props}>
       <SidebarHeader>
@@ -108,7 +111,7 @@ export function AppSidebar({ ...props }) {
               {menuRoutes.map((route) => {
                 const to = route.path;
                 const Icon = route.icon;
-                const isActive = pathname === to;
+                const isActive = to === activePath;
                 return (
                   <SidebarMenuItem key={to} className={`py-1 rounded-md ${isActive ? 'bg-sidebar-accent' : ''}`}>
                     <SidebarMenuButton asChild tooltip={route.label}>
