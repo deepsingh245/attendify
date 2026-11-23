@@ -13,8 +13,18 @@ import { Badge } from '@/components/ui/badge';
 import GlobalLoader from '@/components/ui/global-loader';
 import StatCard from '@/components/shared/StatCard';
 import { EditStudentModal } from './EditStudentModal';
-import { uploadFileToFirebaseStorage, StoragePaths } from '@/firebase/firebaseStorageUtils';
-import { successToast, dangerToast } from '@/lib/utils';
+import { uploadFileToFirebaseStorage, StoragePaths, deleteStudentFaceImage } from '@/firebase/firebaseStorageUtils';
+import { successToast, dangerToast, warningToast } from '@/lib/utils';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { parseDateKey } from '@/lib/date';
 
 type MonthSelection = { year: number; month: number };
@@ -33,6 +43,8 @@ export default function AdminStudentDetail() {
   const [selectedMonth, setSelectedMonth] = useState<MonthSelection>(currentMonthSelection);
   const [loading, setLoading] = useState(true);
   const [faceUploading, setFaceUploading] = useState(false);
+  const [pendingFaceDelete, setPendingFaceDelete] = useState<string | null>(null);
+  const [faceDeleting, setFaceDeleting] = useState(false);
   const faceInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -153,12 +165,28 @@ export default function AdminStudentDetail() {
     }
   };
 
+  // Remove the reference first (so recognition stops using it), then the stored file.
   const handleFaceDelete = async (urlToRemove: string) => {
     if (!student) return;
-    const updated = (student.faceImages ?? []).filter(u => u !== urlToRemove);
-    await updateStudent(student.id, { faceImages: updated });
-    setStudent(prev => prev ? { ...prev, faceImages: updated } : prev);
-    successToast('Face photo removed.');
+    setFaceDeleting(true);
+    try {
+      const updated = (student.faceImages ?? []).filter(u => u !== urlToRemove);
+      await updateStudent(student.id, { faceImages: updated });
+      setStudent(prev => prev ? { ...prev, faceImages: updated } : prev);
+      try {
+        await deleteStudentFaceImage(student.id, urlToRemove);
+        successToast('Face photo removed.');
+      } catch (err) {
+        console.error('Face photo file could not be deleted from storage:', err);
+        warningToast('Photo removed from the profile, but its file could not be deleted from storage.');
+      }
+    } catch (err) {
+      console.error('Failed to remove face photo:', err);
+      dangerToast('Failed to remove photo.');
+    } finally {
+      setFaceDeleting(false);
+      setPendingFaceDelete(null);
+    }
   };
 
   const filteredAttendance = attendance.filter((r) => {
@@ -319,9 +347,11 @@ export default function AdminStudentDetail() {
                     <div key={i} className="relative group aspect-square rounded-lg overflow-hidden border border-border bg-muted/30">
                       <img src={url} alt={`Face ${i + 1}`} className="w-full h-full object-cover" />
                       <button
-                        onClick={() => handleFaceDelete(url)}
-                        className="absolute inset-0 flex items-center justify-center bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity"
+                        type="button"
+                        onClick={() => setPendingFaceDelete(url)}
+                        className="absolute inset-0 flex items-center justify-center bg-black/60 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring transition-opacity"
                         title="Remove"
+                        aria-label={`Remove face photo ${i + 1}`}
                       >
                         <Trash2 className="w-4 h-4 text-red-400" />
                       </button>
@@ -331,6 +361,33 @@ export default function AdminStudentDetail() {
               )}
             </CardContent>
           </Card>
+
+          <AlertDialog
+            open={pendingFaceDelete !== null}
+            onOpenChange={(open) => { if (!open && !faceDeleting) setPendingFaceDelete(null); }}
+          >
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Remove this face photo?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  It will no longer be used for face recognition and the image file will be deleted. This can't be undone.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel disabled={faceDeleting}>Cancel</AlertDialogCancel>
+                <AlertDialogAction
+                  disabled={faceDeleting}
+                  className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    if (pendingFaceDelete) handleFaceDelete(pendingFaceDelete);
+                  }}
+                >
+                  {faceDeleting ? 'Removing…' : 'Remove photo'}
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
 
           <ChartBar
             title={`Attendance Overview (${year})`}
