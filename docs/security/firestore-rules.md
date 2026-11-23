@@ -108,6 +108,16 @@ Default deny. Every `match` below lists its operations explicitly. Anything else
   - `date` must be a string matching `^[0-9]{4}-[0-9]{2}-[0-9]{2}$`.
   - If present, `markedBy` must equal the caller's uid and `markedAt` must be a timestamp. These fields are optional, so the SEC-06 fix can land without another rules change.
 
+### `demoAccounts/{uid}` and demo logins
+- A login is a public demo login when `demoAccounts/{uid}` exists (`isDemo()`). These markers are created only by `scripts/demo/setup.mjs` (Admin SDK). From the client: `get` is allowed for the user's own marker (the app reads it to show the demo banner); `list`, `create`, `update` and `delete` are always denied.
+- **Demo logins are read-only:**
+  - Every profile, class and attendance write requires `!isDemo()`. Admin writes go through `isWritingAdmin()` (= `isAdmin() && !isDemo()`).
+  - The only exception: a demo teacher may create and update attendance for classes whose `teacherId` is its own uid (the demo classes), and only for demo student ids (`isDemoStudentId`: `demo-student` or `demo-student-NNN`), under the normal attendance validation. Without the student-id check, anyone with the public demo credentials could attach records to real students (security review, 2026-11-23). A pattern is used instead of a `get()` per student so that 30-student batch saves stay within the rules' document-access limit.
+  - Known gap for non-demo teachers: create checks that the teacher teaches `classId`, but not that `studentId` is enrolled in it. This is an insider-only issue; follow-up T-046.
+  - Reads are unchanged, so the demo admin can read everything an admin can. Keep real people's data out of the project while the demo is public.
+- Cost: one extra `exists()` on writes.
+- Tests: `tests/rules/demo.test.ts`. Setup and operations: `docs/demo-accounts.md`.
+
 ### Cost
 
 Each role check is one `exists()`. A student reading a teacher doc costs at most:
@@ -170,6 +180,7 @@ The result of the last run is in section 7.
    
    Watch the browser console for `permission-denied`.
 8. Optionally, try the rules in the console's Rules Playground first, or deploy them during a quiet period.
+9. **Only now** set up and publish the demo logins (`docs/demo-accounts.md`): before this deploy, nothing on the server keeps them read-only.
 
 ---
 

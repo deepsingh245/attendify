@@ -17,6 +17,8 @@ The project had no tests before 2026-11-22. This is what exists now and what eac
 - Never touch the real `attendify-3` or `core-sfh` projects. Emulator project ids must start with `demo-`, which guarantees no real backend.
 - Every bug fix gets a regression test that fails on the old code.
 - Don't use skipped tests, `.only`, or weakened assertions. If a test can't run, record `NOT RUN` and the reason in `verification-results.md`.
+- `npm run test:demo` runs `scripts/demo/setup.mjs` end to end against the Auth and Firestore emulators (project `demo-attendify`).
+- Browser checks the automated suites can't cover are listed per role in `manual-test-plan.md`. Update it when a change adds or alters something a user can see.
 - `src/test/setup.ts` clears `localStorage` and the DOM after every test.
 
 ## Why there is no E2E yet

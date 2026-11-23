@@ -44,3 +44,15 @@
 - **T-036:** `src/lib/attendance.ts` is the single attendance-rate helper (Present and Late count as attended). A rate with no records is "no data", so the pages show "—" instead of an invented 0% or 100%.
 - **T-047:** logging out from the sidebar or navbar with unsaved attendance changes now asks first (`src/lib/unsavedChanges.ts`).
 - **T-023:** every photo file picker is keyboard-reachable with a visible focus ring (edit-student modals, face detection, profile page).
+
+## 2026-11-23: round 4 on `fixes/audit-hardening`
+- **T-034:** removing a student's face photo asks for confirmation, then deletes the image file from Storage as well as the reference.
+- **T-046 (client part):** attendance writes record who set the status (`markedBy`) and when (`markedAt`). Requiring them in the rules waits for the rules deploy.
+- **T-041:** real 404 page; the sidebar highlights the right section on detail pages; breadcrumbs show "Details" instead of raw ids and don't link to pages that don't exist.
+- **T-038 (baseline):** `public/_headers` with safe security headers (no full CSP yet).
+- **Manual testing:** `docs/testing/manual-test-plan.md`, a per-role browser checklist for every user-visible change on the branch.
+
+## 2026-11-23: public demo logins (T-049)
+- Visitors can try Attendify as **Demo Admin / Demo Teacher / Demo Student** in one click. The accounts are **read-only**: enforced by the Firestore rules (`demoAccounts/{uid}` marker) and mirrored in the app with a banner and a friendly notice. The demo teacher can still mark attendance in its own demo classes.
+- `npm run demo:setup` creates or resets the accounts, two demo classes, 11 fictional students and 15 days of sample attendance. It is a dry run by default, its password comes from `DEMO_PASSWORD`, and re-running it resets everything visitors changed.
+- No credentials in git: the login buttons read `VITE_DEMO_*` build env vars (`.env.example` added).

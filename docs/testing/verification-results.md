@@ -2,6 +2,27 @@
 
 Newest first. Each entry records exactly what was run and what happened. `NOT RUN` entries give the reason.
 
+## 2026-11-23 (later): public demo logins (T-049)
+| Gate | Command | Result |
+|---|---|---|
+| Unified gate | `npm run verify` | **PASS (exit 0)**: typecheck 0 errors, lint 0 errors (same 4 warnings), **177/177 tests in 28 files**, build OK |
+| Firestore rules | `npm run test:rules` | **PASS, 127/127** (new `demo.test.ts`, 14: demo admin and student read-only, demo teacher attendance limited to its own classes and demo student ids, markers not client-writable) |
+| Demo setup end to end | `npm run test:demo` (Auth + Firestore emulators) | **PASS, 5/5**: dry run writes nothing; refuses a missing or short `DEMO_PASSWORD`; `--apply` creates logins that can really sign in; a re-run resets passwords and visitor attendance and leaves other data alone; stops on an email conflict |
+| Migration end to end | `npm run test:migrations` | **PASS, 3/3** |
+| Git safeguards | `npm run test:git-guard` | **PASS, 34/34** |
+| Security review | `/security-review` | 1 MEDIUM finding (public demo-teacher credentials could add attendance for real students), **fixed** with `isDemoStudentId` in the rules and 2 new rules tests |
+| Demo setup on `attendify-3` | — | **NOT RUN**: production change for the owner, after the rules deploy (B-02) |
+
+## 2026-11-23 (round 4): face-photo delete, attendance audit fields, 404/navigation, headers
+| Gate | Command | Result |
+|---|---|---|
+| Unified gate | `npm run verify` | **PASS (exit 0)**: typecheck 0 errors, lint 0 errors (same 4 warnings), **149/149 tests in 23 files**, build OK (main chunk 942 kB; `_headers` copied to `dist/`) |
+| Firestore rules | `npm run test:rules` | **PASS, 113/113** (+1: teacher update with `markedBy`/`markedAt`; spoofed `markedBy` denied) |
+| Migration end to end | `npm run test:migrations` | **PASS, 3/3** |
+| Git safeguards | `npm run test:git-guard` | **PASS, 34/34** |
+| Browser / manual | `docs/testing/manual-test-plan.md` | **NOT RUN yet**: handed to the owner (needs real accounts; runs against live data) |
+| Response headers on a host | — | **NOT RUN**: `_headers` only applies on Netlify/Cloudflare Pages (plan step H1) |
+
 ## 2026-11-22 (round 3): scoped attendance, rate helper, logout guard, pickers
 | Gate | Command | Result |
 |---|---|---|
