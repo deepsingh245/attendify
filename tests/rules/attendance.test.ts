@@ -63,6 +63,11 @@ describe("attendance: teacher writes", () => {
   it("teacher cannot spoof markedBy", async () => {
     await assertFails(addDoc(collection(dbFor(env, "teacher1"), "attendance"), record({ markedBy: UID.teacher2 })))
   })
+  it("teacher can update status with markedBy/markedAt (what the app now writes)", async () => {
+    const ref = doc(dbFor(env, "teacher1"), "attendance", "att-s1")
+    await assertSucceeds(updateDoc(ref, { status: "Absent", markedBy: UID.teacher1, markedAt: serverTimestamp() }))
+    await assertFails(updateDoc(ref, { status: "Late", markedBy: UID.teacher2, markedAt: serverTimestamp() }))
+  })
   it("each allowed status is accepted", async () => {
     const db = dbFor(env, "teacher1")
     for (const status of ["Present", "Absent", "Leave", "Late"]) {

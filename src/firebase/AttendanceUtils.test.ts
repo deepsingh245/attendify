@@ -6,14 +6,17 @@ type StoredDoc = { id: string; data: Record<string, unknown> }
 const batchWrite = vi.fn()
 const getDocs = vi.fn()
 let store: StoredDoc[] = []
+let currentUid: string | null = null
 
 vi.mock("./firebaseUtils", () => ({
   buildQuery: (collection: string, filters: Filter[] = []) => ({ collection, filters }),
   batchWrite: (...args: unknown[]) => batchWrite(...args),
+  getCurrentUserId: () => currentUid,
 }))
 
 vi.mock("firebase/firestore", () => ({
   getDocs: (...args: unknown[]) => getDocs(...args),
+  serverTimestamp: () => "SERVER_TS",
 }))
 
 import {
@@ -41,6 +44,7 @@ const ops = () => batchWrite.mock.calls.flatMap(([, operations]) => operations)
 describe("markAttendanceForMultipleStudents", () => {
   beforeEach(() => {
     store = []
+    currentUid = null
     batchWrite.mockReset().mockResolvedValue(undefined)
     getDocs.mockReset().mockImplementation(runQuery)
   })
@@ -71,6 +75,26 @@ describe("markAttendanceForMultipleStudents", () => {
     ])
 
     expect(ops()).toEqual([{ id: "doc-B", data: { status: "Leave" }, type: "update" }])
+  })
+
+  it("stamps markedBy (signed-in uid) and markedAt (server time) on creates and updates", async () => {
+    currentUid = "teacher-uid"
+    store = [
+      { id: "doc-B", data: { studentId: "s1", classId: "classB", date: "2026-11-22", status: "Present" } },
+    ]
+
+    await markAttendanceForMultipleStudents([
+      { studentId: "s1", classId: "classB", date: "2026-11-22", status: "Absent" },
+      { studentId: "s2", classId: "classB", date: "2026-11-22", status: "Present" },
+    ])
+
+    expect(ops()).toEqual([
+      { id: "doc-B", data: { status: "Absent", markedBy: "teacher-uid", markedAt: "SERVER_TS" }, type: "update" },
+      {
+        data: { studentId: "s2", classId: "classB", date: "2026-11-22", status: "Present", markedBy: "teacher-uid", markedAt: "SERVER_TS" },
+        type: "set",
+      },
+    ])
   })
 
   it("stores new records with a normalised local date key and exactly the record fields", async () => {

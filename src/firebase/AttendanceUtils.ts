@@ -1,8 +1,8 @@
 import { Collections } from "@/constants/constants";
 import { normalizeDateKey } from "@/lib/date";
-import { batchWrite, buildQuery } from "./firebaseUtils";
+import { batchWrite, buildQuery, getCurrentUserId } from "./firebaseUtils";
 import { AttendanceRecord } from "./interfaces/user.interface";
-import { getDocs } from "firebase/firestore";
+import { getDocs, serverTimestamp } from "firebase/firestore";
 
 type AttendanceStatus = AttendanceRecord["status"];
 type DateInput = string | number | Date;
@@ -135,6 +135,10 @@ export const markAttendanceForMultipleStudents = async (
       })
     );
 
+    // Audit fields: who set the status and when (the rules require markedBy == auth uid).
+    const markedBy = getCurrentUserId();
+    const audit = markedBy ? { markedBy, markedAt: serverTimestamp() } : {};
+
     for (const { group, docs } of groupResults) {
       const existingByStudent = new Map<string, { id: string; status?: AttendanceStatus }>();
       for (const d of docs) {
@@ -147,9 +151,9 @@ export const markAttendanceForMultipleStudents = async (
       for (const record of group.records) {
         const existing = existingByStudent.get(record.studentId);
         if (!existing) {
-          operations.push({ data: record, type: "set" });
+          operations.push({ data: { ...record, ...audit }, type: "set" });
         } else if (existing.status !== record.status) {
-          operations.push({ id: existing.id, data: { status: record.status }, type: "update" });
+          operations.push({ id: existing.id, data: { status: record.status, ...audit }, type: "update" });
         }
       }
     }
