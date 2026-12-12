@@ -4,7 +4,7 @@ Task T-003. Addresses SEC-03 (no server-side authorization, no rules in the repo
 
 - Rules: [`firestore.rules`](../../firestore.rules)
 - Tests: [`tests/rules/`](../../tests/rules/) (emulator only, project `demo-attendify`)
-- **Not deployed.** `firebase.json` has only an `emulators.firestore` port entry. There is no top-level `firestore` deploy section, so `firebase deploy` will not touch rules until you add one (see the deploy checklist below).
+- **Deploy wiring:** `firebase.json` has a top-level `"firestore": {"rules": "firestore.rules"}` section (added 2026-12-12), so `firebase deploy --only firestore:rules --project attendify-3` deploys this file. The data migration was applied to `attendify-3` on 2026-12-12 (20 writes; see the checklist below).
 
 ---
 
@@ -164,7 +164,7 @@ The result of the last run is in section 7.
    - Scrub `password` fields from existing `teachers` docs (F8).
 3. **Back up the current console rules:** Firebase console → Firestore → Rules, then copy them somewhere, so you can roll back.
 4. Run `npm run test:rules` and confirm everything passes.
-5. **Wire the file into `firebase.json`** by adding a top-level section:
+5. **Wire the file into `firebase.json`** (done 2026-12-12) with a top-level section:
    ```json
    "firestore": { "rules": "firestore.rules" }
    ```

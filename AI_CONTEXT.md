@@ -24,7 +24,7 @@ Attendify: React 18 + Vite + TS SPA for school attendance (admin / teacher / stu
 - Branch `fixes/audit-hardening` (from `origin/main`). 14 owner commits; upstream `origin/fixes/audit-hardening` has the first 6 (the owner pushes). Round 4 (T-034, T-046 client part, T-041, T-038 baseline, manual test plan) and T-049 (demo logins) are **staged, not committed**.
 - Gates: `npm run verify` passes (tsc 0, lint 0 errors, **177 tests in 28 files**, build OK). `npm run test:rules` **127/127**. `npm run test:migrations` **3/3**. `npm run test:demo` **5/5**. `npm run test:git-guard` 34/34.
 - **Next human step:** the owner works through `docs/testing/manual-test-plan.md` in a browser (no screen past `/login` has been browser-tested yet). It runs against live `attendify-3` data, so it uses test records.
-- Rules are **not deployed**, and the migration has **not been run** on production (owner, B-02).
+- The migration was **applied to `attendify-3` on 2026-12-12** (20 writes; 4 harmless conflicts, see `plans/CURRENT_SPRINT.md`). `firebase.json` is wired for the rules deploy. The rules deploy itself is an owner step (B-02).
 
 ## Key decisions
 - **`classes/{id}.teacherId` is the single source of truth** for which teacher owns a class. The UI (`getTeacherClasses`) and the rules both use it. `teacher.classes[]` is legacy, read only for the `completed` flag.
