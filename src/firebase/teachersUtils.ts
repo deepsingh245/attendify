@@ -1,13 +1,12 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { Collections } from "@/constants/constants";
-import { getCollection, getDocument, buildQuery, updateDocument } from "./firebaseUtils";
-import { Class, Teacher } from "./interfaces/user.interface";
-import { getDocs } from "firebase/firestore";
-import { signup } from "./firebaseUtils";
+import { getCollection, getDocument, buildQuery, updateDocument, setDocument, createAuthUser } from "./firebaseUtils";
+import { Class, Student, Teacher } from "./interfaces/user.interface";
+import { documentId, getDocs } from "firebase/firestore";
 
 export const getTeacherById = async (teacherId: string): Promise<Teacher | null> => {
   const teacherDoc = await getDocument(Collections.TEACHERS, teacherId);
-  return teacherDoc.data() as Teacher | null;
+  return (teacherDoc.data() as Teacher | undefined) ?? null;
 }
 
 export const getAllTeachers = async (): Promise<Teacher[]> => {
@@ -15,44 +14,96 @@ export const getAllTeachers = async (): Promise<Teacher[]> => {
   return teachersCollection.docs.map(doc => doc.data() as Teacher);
 }
 
-export const getTeacherClasses = async (teacherId: string, classes: Teacher['classes']): Promise<Class[]> => {
-  try {
-    if (!classes || classes.length === 0) {
-      return [];
-    }
-    // Extract class IDs from the teacher's classes array
-    const classIds = classes.map(c => c.id);
+// Firestore caps 'in' filters at 30 values per query.
+export const FIRESTORE_IN_LIMIT = 30;
 
-    // Query only for classes that are in the teacher's classes array using 'in' operator
-    const classesQuery = buildQuery(Collections.CLASSES, [
-      { field: 'id', op: 'in', value: classIds }
-    ]);
-    
-    const snapshot = await getDocs(classesQuery);    
-    return snapshot.docs.map(doc => doc.data() as Class);
+export const chunk = <T>(items: T[], size: number = FIRESTORE_IN_LIMIT): T[][] => {
+  const chunks: T[][] = [];
+  for (let i = 0; i < items.length; i += size) {
+    chunks.push(items.slice(i, i + size));
+  }
+  return chunks;
+};
+
+const uniqueIds = (ids: (string | undefined | null)[]): string[] =>
+  [...new Set(ids.filter((id): id is string => typeof id === 'string' && id.length > 0))];
+
+/**
+ * Fetch classes by Firestore document ID. Class docs do not store an `id` field,
+ * so the doc id is always attached to the returned objects.
+ */
+export const getClassesByIds = async (classIds: string[]): Promise<Class[]> => {
+  const ids = uniqueIds(classIds);
+  if (ids.length === 0) return [];
+
+  const snapshots = await Promise.all(
+    chunk(ids).map((idChunk) =>
+      getDocs(
+        buildQuery(Collections.CLASSES, [
+          // buildQuery forwards `field` to where(), which accepts a FieldPath.
+          { field: documentId(), op: 'in', value: idChunk },
+        ])
+      )
+    )
+  );
+
+  return snapshots.flatMap((snapshot) =>
+    snapshot.docs.map((doc) => ({ ...doc.data(), id: doc.id }) as Class)
+  );
+};
+
+/**
+ * Classes assigned to a teacher. `classes/{id}.teacherId` is the single source of truth
+ * (admins set it, Firestore rules authorise attendance with it); the legacy
+ * `teacher.classes[]` array drifts and is not used for membership.
+ */
+export const getTeacherClasses = async (teacherId: string): Promise<Class[]> => {
+  if (!teacherId) return [];
+  try {
+    const snapshot = await getDocs(
+      buildQuery(Collections.CLASSES, [{ field: 'teacherId', op: '==', value: teacherId }])
+    );
+    return snapshot.docs.map((doc) => ({ ...doc.data(), id: doc.id }) as Class);
   } catch (error) {
     console.error(`Error fetching classes for teacher ${teacherId}:`, error);
     return [];
   }
 }
 
-export const getTeacherStudents = async (teacherId: string) => {
-  const allStudents = await getCollection(Collections.STUDENTS);
-  return allStudents.docs
-    .map(doc => doc.data())
-    .filter((s) => s.teacherId === teacherId);
+/**
+ * Students taught by a teacher, derived from the teacher's classes.
+ * Student.classId is the source of truth for enrolment (see dataIntegrityUtils),
+ * so only students in those classes are read — never the whole collection.
+ */
+export const getTeacherStudents = async (classes: { id: string }[]): Promise<Student[]> => {
+  const classIds = uniqueIds(classes.map(c => c.id));
+  if (classIds.length === 0) return [];
+
+  const snapshots = await Promise.all(
+    chunk(classIds).map((idChunk) =>
+      getDocs(buildQuery(Collections.STUDENTS, [{ field: 'classId', op: 'in', value: idChunk }]))
+    )
+  );
+
+  const byId = new Map<string, Student>();
+  snapshots.forEach((snapshot) =>
+    snapshot.docs.forEach((doc) => byId.set(doc.id, { ...doc.data(), id: doc.id } as Student))
+  );
+  return [...byId.values()];
 }
 
 export const getTeacherData = async (teacherId: string) => {
   const teacher = await getTeacherById(teacherId);
-  const classes = await getTeacherClasses(teacherId, teacher?.classes || []);
-  const students = await getTeacherStudents(teacherId);
+  if (!teacher) return { teacher: null, classes: [] as Class[], students: [] as Student[] };
+  const classes = await getTeacherClasses(teacherId);
+  const students = await getTeacherStudents(classes);
   return { teacher, classes, students };
 }
 
 export const getClassById = async (classId: string): Promise<Class | null> => {
   const classDoc = await getDocument(Collections.CLASSES, classId);
-  return classDoc.data() as Class | null;
+  if (!classDoc.exists()) return null;
+  return { ...classDoc.data(), id: classDoc.id } as Class;
 }
 
 // Add a new teacher with Firebase Authentication
@@ -63,12 +114,12 @@ export const addTeacher = async (teacherData: Partial<Teacher> & { password: str
       throw new Error("Email and password are required to create a teacher account");
     }
 
-    // Step 1: Create Firebase Authentication user
-    const userCredential = await signup(teacherData.email, teacherData.password);
-    const uid = userCredential.user.uid;
+    // Step 1: Create Firebase Authentication user via secondary app (keeps admin signed in)
+    const uid = await createAuthUser(teacherData.email, teacherData.password);
 
-    // Step 2: Prepare teacher data with the UID as the document ID
-    const { ...teacherDataWithoutPassword } = teacherData;
+    // Step 2: Prepare teacher data with the UID as the document ID — never persist the password
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    const { password: _pw, ...teacherDataWithoutPassword } = teacherData;
     const newTeacher = {
       ...teacherDataWithoutPassword,
       id: uid, // Use Firebase Auth UID as the teacher ID
@@ -79,7 +130,6 @@ export const addTeacher = async (teacherData: Partial<Teacher> & { password: str
     };
 
     // Step 3: Create Firestore document with the same ID as the Auth UID
-    const { setDocument } = await import('./firebaseUtils');
     await setDocument(Collections.TEACHERS, uid, newTeacher);
 
     console.log(`✅ Teacher created successfully with ID: ${uid}`);

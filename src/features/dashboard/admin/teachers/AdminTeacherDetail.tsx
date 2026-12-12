@@ -1,4 +1,4 @@
-import { useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 import { getTeacherData } from '@/firebase/teachersUtils';
 import { Teacher, Class, Student, AttendanceRecord } from '@/firebase/interfaces/user.interface';
@@ -8,8 +8,11 @@ import { PerformanceMetrics } from './PerformanceMetrics';
 import { WeeklySchedule } from './WeeklySchedule';
 import { RecentActivity } from './RecentActivity';
 import StatCard from '@/components/shared/StatCard';
-import { BookOpen, Users, BarChart, DollarSign } from 'lucide-react';
-import { getAllAttendance } from '@/firebase/AttendanceUtils';
+import { ArrowLeft, BookOpen, Users, BarChart, DollarSign } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { parseDateKey } from '@/lib/date';
+import { getAttendanceForClasses } from '@/firebase/AttendanceUtils';
+import { attendanceRate, averageRate, formatRate } from '@/lib/attendance';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Bar, BarChart as ReBarChart, ResponsiveContainer, XAxis, YAxis, Tooltip } from 'recharts';
 
@@ -24,36 +27,66 @@ export default function AdminTeacherDetail() {
     const { id } = useParams<{ id: string }>();
     const [teacherData, setTeacherData] = useState<TeacherDetailData | null>(null);
     const [loading, setLoading] = useState(true);
+    const [error, setError] = useState<string | null>(null);
+    const navigate = useNavigate();
 
     useEffect(() => {
-        if (!id) return;
+        if (!id) {
+            setLoading(false);
+            return;
+        }
+        // Ignore responses for a previous :id (fast navigation) or after unmount.
+        let ignore = false;
         const fetchData = async () => {
             setLoading(true);
+            setError(null);
             try {
-                const [teacherDetails, attendance] = await Promise.all([
-                    getTeacherData(id),
-                    getAllAttendance() // This could be optimized to fetch only relevant attendance
-                ]);
-                
+                const teacherDetails = await getTeacherData(id);
+                // Only this teacher's classes' records, not the whole attendance collection.
+                const attendance = teacherDetails.teacher
+                    ? await getAttendanceForClasses(teacherDetails.classes.map(c => c.id))
+                    : [];
+                if (ignore) return;
+
                 if (teacherDetails.teacher) {
                     setTeacherData({
                         teacher: teacherDetails.teacher,
                         classes: teacherDetails.classes,
                         students: teacherDetails.students,
-                        attendance: attendance.filter(a => teacherDetails.classes.some(c => c.id === a.classId))
+                        attendance,
                     });
+                } else {
+                    setTeacherData(null);
                 }
             } catch (err) {
+                if (ignore) return;
                 console.error('Failed to load teacher detail data', err);
+                setTeacherData(null);
+                setError('Could not load this teacher. Please try again later.');
             } finally {
-                setLoading(false);
+                if (!ignore) setLoading(false);
             }
         };
         fetchData();
+        return () => {
+            ignore = true;
+        };
     }, [id]);
 
-    if (loading || !teacherData) {
+    if (loading) {
         return <GlobalLoader show={true} message="Loading teacher data..." />;
+    }
+
+    if (!teacherData) {
+        return (
+            <div className="p-6 flex flex-col items-center gap-4 text-center">
+                <p className="text-muted-foreground">{error ?? 'Teacher not found.'}</p>
+                <Button variant="outline" onClick={() => navigate('/admin/teachers')}>
+                    <ArrowLeft className="w-4 h-4 mr-2" />
+                    Back to teachers
+                </Button>
+            </div>
+        );
     }
 
     const { teacher, classes, students, attendance } = teacherData;
@@ -61,21 +94,22 @@ export default function AdminTeacherDetail() {
     // Calculations for stats
     const totalStudents = students.length;
     const totalClasses = classes.length;
-    const avgAttendance = classes.length > 0 ? Math.round(
-        classes.reduce((acc, c) => {
-            const classAttendance = attendance.filter(a => a.classId === c.id);
-            const present = classAttendance.filter(a => a.status === 'Present' || a.status === 'Late').length;
-            return acc + (classAttendance.length > 0 ? (present / classAttendance.length) * 100 : 0);
-        }, 0) / classes.length
-    ) : 0;
+    // Classes without any records are left out instead of counting as 0%.
+    const avgAttendance = averageRate(
+        classes.map(c => attendanceRate(attendance.filter(a => a.classId === c.id)))
+    );
     
     // Placeholder for earnings
     const monthlyEarnings = 4400; 
 
     // Data for Class Attendance Trend Chart
+    const currentYear = new Date().getFullYear();
     const monthlyTrendData = Array.from({ length: 12 }, (_, i) => {
-        const month = new Date(2025, i).toLocaleString('default', { month: 'short' });
-        const monthAttendance = attendance.filter(a => new Date(a.date).getMonth() === i);
+        const month = new Date(currentYear, i).toLocaleString('default', { month: 'short' });
+        const monthAttendance = attendance.filter(a => {
+            const d = parseDateKey(a.date);
+            return d.getFullYear() === currentYear && d.getMonth() === i;
+        });
         const present = monthAttendance.filter(a => a.status === 'Present' || a.status === 'Late').length;
         const total = monthAttendance.length;
         return {
@@ -95,10 +129,38 @@ export default function AdminTeacherDetail() {
                 <div className="flex-1 space-y-6">
                     {/* Top Stats */}
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                        <StatCard title="Total Students" value={totalStudents} icon={<Users />} trendValue="+4 this term" />
-                        <StatCard title="Classes Assigned" value={totalClasses} icon={<BookOpen />} trendValue="same as last term" />
-                        <StatCard title="Class Avg. Attendance" value={`${avgAttendance}%`} icon={<BarChart />} trendValue="+2% vs last month" />
-                        <StatCard title="Monthly Earnings" value={`$${monthlyEarnings.toLocaleString()}`} icon={<DollarSign />} trendValue="+$230 vs last month" />
+                        <StatCard
+                            title="Total Students"
+                            value={totalStudents}
+                            icon={<Users className="w-5 h-5 text-white" />}
+                            subtitle="Across assigned classes"
+                            gradient="from-blue-500 to-indigo-600"
+                            colorText="text-blue-100"
+                        />
+                        <StatCard
+                            title="Classes Assigned"
+                            value={totalClasses}
+                            icon={<BookOpen className="w-5 h-5 text-white" />}
+                            subtitle="Current term"
+                            gradient="from-purple-500 to-fuchsia-600"
+                            colorText="text-purple-100"
+                        />
+                        <StatCard
+                            title="Class Avg. Attendance"
+                            value={formatRate(avgAttendance)}
+                            icon={<BarChart className="w-5 h-5 text-white" />}
+                            subtitle={avgAttendance === null ? "No attendance yet" : "Average across classes"}
+                            gradient="from-green-500 to-emerald-600"
+                            colorText="text-green-100"
+                        />
+                        <StatCard
+                            title="Monthly Earnings"
+                            value={`$${monthlyEarnings.toLocaleString()}`}
+                            icon={<DollarSign className="w-5 h-5 text-white" />}
+                            subtitle="Placeholder value"
+                            gradient="from-amber-500 to-orange-600"
+                            colorText="text-amber-100"
+                        />
                     </div>
                     
                     {/* Middle Row Charts */}
@@ -132,7 +194,25 @@ export default function AdminTeacherDetail() {
                                 <CardDescription>Current term</CardDescription>
                             </CardHeader>
                             <CardContent>
-                                {/* Implement a table or list for assigned classes */}
+                                {classes.length === 0 ? (
+                                    <p className="text-sm text-muted-foreground">No classes assigned.</p>
+                                ) : (
+                                    <ul className="space-y-2">
+                                        {classes.map(c => (
+                                            <li key={c.id}>
+                                                <Link
+                                                    to={`/admin/classes/${c.id}`}
+                                                    className="flex items-center justify-between rounded-md border border-border px-3 py-2 text-sm text-foreground hover:bg-muted"
+                                                >
+                                                    <span className="font-medium">{c.className || c.id}</span>
+                                                    <span className="text-xs text-muted-foreground">
+                                                        {c.students?.length ?? 0} students
+                                                    </span>
+                                                </Link>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                )}
                             </CardContent>
                         </Card>
                         <WeeklySchedule />

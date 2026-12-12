@@ -1,0 +1,8 @@
+#!/bin/sh
+# Reject AI attribution in any commit message, regardless of who commits.
+if grep -qiE '^(co-authored-by|generated-by|signed-off-by):.*(claude|anthropic|codex|openai|chatgpt|gpt-|copilot|gemini)' "$1" \
+  || grep -qiE 'generated with .*(claude|codex|chatgpt|copilot)' "$1"; then
+  echo "commit-msg: blocked — remove AI attribution lines from the commit message." >&2
+  exit 1
+fi
+exit 0

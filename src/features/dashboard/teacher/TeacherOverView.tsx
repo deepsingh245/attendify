@@ -67,7 +67,7 @@ const TeacherOverView = () => {
           (cachedUserData.classes || []).map((c) => [c.id, c.completed])
         )
 
-        const teacherClasses = await getTeacherClasses(cachedUserData.id, cachedUserData.classes);
+        const teacherClasses = await getTeacherClasses(cachedUserData.id);
 
         const dashboardClasses = await Promise.all(
           teacherClasses.map(async (classItem: Class) => {
@@ -174,7 +174,7 @@ const markAsCompleted = (e: React.MouseEvent<HTMLDivElement>, classId: string) =
 }
 
   return (
-    <div className="p-2 sm:p-4 md:p-6 bg-background min-h-screen">
+    <div className="p-2 sm:p-4 md:p-6 bg-background">
       <div className="max-w-full mx-auto">
         {/* Stats Cards */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-4 mb-4 sm:mb-6">
@@ -245,30 +245,41 @@ const markAsCompleted = (e: React.MouseEvent<HTMLDivElement>, classId: string) =
               {classes.length ? (
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 sm:gap-4">
                   {classes.map((cls) => (
-                    <button
+                    // Card is a plain container. The title button is "stretched" over the whole card
+                    // (after:absolute after:inset-0) so the card stays clickable, while the menu
+                    // trigger sits above it (relative z-10) instead of being nested inside a button.
+                    <div
                       key={cls.id}
                       data-class-name={cls.className}
-                      onClick={() => navigate(`/teacher/class/${cls.id}`)}
-                      className="text-left hover:scale-105 transition"
+                      className="relative text-left hover:scale-105 motion-reduce:hover:scale-100 transition"
                     >
                       <Card className="w-full h-full hover:shadow-lg">
                         <CardContent className="p-4">
                           <div className="flex gap-1 justify-between items-start">
                             <h3 className="text-lg font-semibold mb-3">
-                              {cls.className}
+                              <button
+                                type="button"
+                                onClick={() => navigate(`/teacher/class/${cls.id}`)}
+                                className="text-left focus-visible:outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-2 focus-visible:after:ring-ring"
+                              >
+                                {cls.className}
+                              </button>
                             </h3>
-                            <DropdownButton
-                              options={[
-                                {
-                                  id: "mark-completed",
-                                  label: "Mark as Completed",
-                                  icon: <CheckCircle2 className="h-4 w-4" />,
-                                  onClick: (
-                                    e: React.MouseEvent<HTMLDivElement>,
-                                  ) => markAsCompleted(e, cls.id),
-                                },
-                              ]}
-                            />
+                            <div className="relative z-10">
+                              <DropdownButton
+                                triggerLabel={`More options for ${cls.className}`}
+                                options={[
+                                  {
+                                    id: "mark-completed",
+                                    label: "Mark as Completed",
+                                    icon: <CheckCircle2 className="h-4 w-4" />,
+                                    onClick: (
+                                      e: React.MouseEvent<HTMLDivElement>,
+                                    ) => markAsCompleted(e, cls.id),
+                                  },
+                                ]}
+                              />
+                            </div>
                           </div>
 
                           <div className="space-y-2">
@@ -306,7 +317,7 @@ const markAsCompleted = (e: React.MouseEvent<HTMLDivElement>, classId: string) =
                           </div>
                         </CardContent>
                       </Card>
-                    </button>
+                    </div>
                   ))}
                 </div>
               ) : (
@@ -424,7 +435,8 @@ const markAsCompleted = (e: React.MouseEvent<HTMLDivElement>, classId: string) =
                     onChange={(e) =>
                       setNewSlot({ ...newSlot, day: e.target.value })
                     }
-                    className="h-8 px-2 border rounded text-sm"
+                    aria-label="Day"
+                    className="h-8 px-2 border border-input bg-background text-foreground rounded text-sm"
                   >
                     <option value="">Select Day</option>
                     {days.map((d) => (
@@ -438,11 +450,13 @@ const markAsCompleted = (e: React.MouseEvent<HTMLDivElement>, classId: string) =
                     <input
                       key={field}
                       type="time"
+                      aria-label={field === "startTime" ? "Start time" : "End time"}
+                      title={field === "startTime" ? "Start time" : "End time"}
                       value={newSlot[field as keyof typeof newSlot] || ""}
                       onChange={(e) =>
                         setNewSlot({ ...newSlot, [field]: e.target.value })
                       }
-                      className="h-8 px-2 border rounded text-sm"
+                      className="h-8 px-2 border border-input bg-background text-foreground rounded text-sm"
                     />
                   ))}
 
@@ -452,6 +466,7 @@ const markAsCompleted = (e: React.MouseEvent<HTMLDivElement>, classId: string) =
                       setNewSlot({ ...newSlot, className: e.target.value })
                     }
                     placeholder="Class name"
+                    aria-label="Class name"
                     className="h-8"
                   />
 
@@ -461,6 +476,7 @@ const markAsCompleted = (e: React.MouseEvent<HTMLDivElement>, classId: string) =
                       setNewSlot({ ...newSlot, classId: e.target.value })
                     }
                     placeholder="Class ID"
+                    aria-label="Class ID"
                     className="h-8"
                   />
 

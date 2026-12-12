@@ -4,7 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Teacher } from "@/firebase/interfaces/user.interface";
-import { Mail, Phone, Building, Calendar, GraduationCap, Briefcase, MessageSquare, BookOpen } from "lucide-react";
+import { Mail, Phone, Building, Calendar, GraduationCap, MessageSquare, BookOpen } from "lucide-react";
 
 interface TeacherProfileCardProps {
   teacher: Teacher;

@@ -1,36 +1,41 @@
 import { Route, Routes, Navigate } from "react-router-dom";
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { getAuth, onAuthStateChanged } from "firebase/auth";
 import PrivateRoute from "@/guards/PrivateRoute";
 import AppLayout from "@/components/layout/AppLayout";
-import AdminOverview from "@/features/dashboard/admin/AdminOverview";
-import AdminTeacherDetail from "@/features/dashboard/admin/teachers/AdminTeacherDetail";
-import AdminClassDetail from "@/features/dashboard/admin/classes/AdminClassDetail";
-import AdminStudentDetail from "@/features/dashboard/admin/students/AdminStudentDetail";
-import StudentOverview from "@/features/dashboard/student/StudentOverview";
-import StudentAttendance from "@/features/dashboard/student/StudentAttendance";
-import StudentTimetable from "@/features/dashboard/student/StudentTimetable";
-import StudentClasses from "@/features/dashboard/student/StudentClasses";
-import StudentAttendanceHistory from "@/features/dashboard/student/StudentAttendanceHistory";
 import LoginPage from "@/pages/LoginPage";
-import SignUp from "@/pages/SignUp";
-import TeacherOverView from "@/features/dashboard/teacher/TeacherOverView";
+import NotFoundPage from "@/pages/NotFoundPage";
 import { getTeacherById } from "@/firebase/teachersUtils";
 import { getStudentById } from "@/firebase/studentUtils";
 import { Teacher, Student, Admin } from "@/firebase/interfaces/user.interface";
 import { getAdminById } from "./firebase/adminUtils";
-import { toast } from "sonner";
-import TeachersList from "./features/dashboard/admin/teachers/TeachersList";
-import ClassList from "./features/dashboard/admin/classes/ClassList";
-import StudentList from "./features/dashboard/student/StudentList";
-import TicketRoute from "./features/dashboard/admin/tickets/TicketRoute";
-import TicketsList from "./features/dashboard/admin/tickets/TicketsList";
-import ProfilePage from "./features/profile/ProfilePage";
-import ClassDetail from "./features/dashboard/teacher/ClassDetail";
-import TeacherClassOverview from "./features/dashboard/teacher/TeacherClassOverview";
+import { logout } from "@/firebase/firebaseUtils";
+import { isDemoAccount } from "@/firebase/demoUtils";
+import { setDemoSession, type DemoRole } from "@/lib/demo";
 import GlobalLoader from "./components/ui/global-loader";
+
+// Route pages are split into their own chunks so each role only downloads what it
+// uses, and face-api.js/TensorFlow load only with the attendance page.
+const AdminOverview = lazy(() => import("@/features/dashboard/admin/AdminOverview"));
+const AdminTeacherDetail = lazy(() => import("@/features/dashboard/admin/teachers/AdminTeacherDetail"));
+const AdminClassDetail = lazy(() => import("@/features/dashboard/admin/classes/AdminClassDetail"));
+const AdminStudentDetail = lazy(() => import("@/features/dashboard/admin/students/AdminStudentDetail"));
+const TeachersList = lazy(() => import("@/features/dashboard/admin/teachers/TeachersList"));
+const ClassList = lazy(() => import("@/features/dashboard/admin/classes/ClassList"));
+const StudentList = lazy(() => import("@/features/dashboard/student/StudentList"));
+const TicketRoute = lazy(() => import("@/features/dashboard/admin/tickets/TicketRoute"));
+const TicketsList = lazy(() => import("@/features/dashboard/admin/tickets/TicketsList"));
+const StudentOverview = lazy(() => import("@/features/dashboard/student/StudentOverview"));
+const StudentAttendance = lazy(() => import("@/features/dashboard/student/StudentAttendance"));
+const StudentTimetable = lazy(() => import("@/features/dashboard/student/StudentTimetable"));
+const StudentClasses = lazy(() => import("@/features/dashboard/student/StudentClasses"));
+const StudentAttendanceHistory = lazy(() => import("@/features/dashboard/student/StudentAttendanceHistory"));
+const TeacherOverView = lazy(() => import("@/features/dashboard/teacher/TeacherOverView"));
+const TeacherClassOverview = lazy(() => import("@/features/dashboard/teacher/TeacherClassOverview"));
+const ClassDetail = lazy(() => import("@/features/dashboard/teacher/ClassDetail"));
+const ProfilePage = lazy(() => import("@/features/profile/ProfilePage"));
 import { LOCAL_STORAGE_KEYS } from "@/constants/constants";
-import { getCachedUserRole } from "@/lib/utils";
+import { dangerToast, getCachedUserRole } from "@/lib/utils";
 
 export default function AppRoutes() {
   const [currentUser, setCurrentUser] = useState<
@@ -50,6 +55,7 @@ useEffect(() => {
     setResolvingUser(true);
 
     if (!firebaseUser) {
+      setDemoSession(null);
       setUser(null);
       setResolvingUser(false);
       return;
@@ -71,13 +77,39 @@ useEffect(() => {
           resolvedUser = await getAdminById(firebaseUser.uid);
           break;
         default:
-          toast.error("User role not recognized. Please log in again.");
+          break;
       }
 
-      setUser(resolvedUser);
+      if (!resolvedUser || resolvedUser.role !== role) {
+        // Signed in to Firebase, but there is no valid profile for the selected role
+        // (wrong role tile, unknown role, missing doc, or doc without a matching role,
+        // which would otherwise bounce between PrivateRoute and "/" forever).
+        // Close the session so the app does not sit on a loader with a live login.
+        dangerToast(
+          role === "admin" || role === "teacher" || role === "student"
+            ? `No ${role} account found for this email. Check the selected role and try again.`
+            : "User role not recognized. Please log in again."
+        );
+        setDemoSession(null);
+        setUser(null);
+        await logout().catch((logoutErr) => console.error("Error signing out:", logoutErr));
+        // Lets the login form reset its "Signing in..." state.
+        window.dispatchEvent(new Event("attendifyAuthFailed"));
+        return;
+      }
+
+      // Public demo accounts are read-only (enforced by the rules; mirrored in the UI).
+      const isDemo = await isDemoAccount(firebaseUser.uid);
+      setDemoSession(isDemo ? (role as DemoRole) : null);
+      // Profile docs may predate the `id` field; the auth uid is the doc id.
+      setUser({ ...resolvedUser, id: firebaseUser.uid, ...(isDemo ? { isDemo: true } : {}) });
     } catch (err) {
+      // Likely transient (offline, network). Keep the Firebase session and cached role
+      // so a reload can retry instead of forcing the user to re-enter their password.
       console.error("Error resolving current user:", err);
+      dangerToast("Could not load your account. Check your connection and reload the page.");
       setUser(null);
+      window.dispatchEvent(new Event("attendifyAuthFailed"));
     } finally {
       setResolvingUser(false); // <--- only AFTER async fetch finishes
     }
@@ -108,12 +140,20 @@ useEffect(() => {
     return <Navigate to="/login" replace />;
   }
 
+  function NotFoundRoute() {
+    if (resolvingUser) return null;
+    if (!currentUser) return <Navigate to="/login" replace />;
+    return <NotFoundPage />;
+  }
+
   return (
     <>
       <GlobalLoader show={resolvingUser} />
+    <Suspense fallback={<GlobalLoader show />}>
     <Routes>
       <Route path="/login" element={currentUser ? <Navigate to="/" replace /> : <LoginPage />} />
-      <Route path="/signup" element={currentUser ? <Navigate to="/" replace /> : <SignUp />} />
+      {/* Accounts are created by admins; SignUp.tsx is dead code kept for now. */}
+      <Route path="/signup" element={<Navigate to="/login" replace />} />
 
       <Route element={<AppLayout />}>
         <Route path="/" element={<RoleBasedHome />} />
@@ -174,10 +214,11 @@ useEffect(() => {
           <Route path="/student/profile" element={<ProfilePage />} />
         </Route>
 
-        {/* catch-all unknown routes and send users to their role home */}
-        <Route path="*" element={<RoleBasedHome />} />
+        {/* Unknown routes: a 404 inside the app shell for signed-in users, login otherwise. */}
+        <Route path="*" element={<NotFoundRoute />} />
       </Route>
     </Routes>
+    </Suspense>
     </>
   );
 }

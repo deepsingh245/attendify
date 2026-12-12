@@ -1,6 +1,6 @@
 // src/features/dashboard/admin/attendance/AttendanceOverview.tsx
-import { useEffect, useState } from "react";
-import { BookOpen, CalendarCheck, Clock, Download, Plus, Users, AlertTriangle, MessageSquareWarning } from "lucide-react";
+import { useEffect, useState, type ComponentProps } from "react";
+import { BookOpen, CalendarCheck, Clock, Download, Plus, Users, MessageSquareWarning } from "lucide-react";
 import { AttendanceStatCard } from "./AttendanceStatCard";
 import { TodaySummaryCard } from "./TodaySummaryCard";
 import { ClassAttendanceTable, ClassAttendanceData } from "./ClassAttendanceTable";
@@ -15,6 +15,7 @@ import { getAllStudents } from "@/firebase/studentUtils";
 import { getAllTeachers } from "@/firebase/teachersUtils";
 import { getAllAttendance } from "@/firebase/AttendanceUtils";
 import { Class, Student, Teacher, AttendanceRecord } from "@/firebase/interfaces/user.interface";
+import { toDateKey } from "@/lib/date";
 
 const AttendanceOverview = () => {
     const [loading, setLoading] = useState(true);
@@ -26,8 +27,8 @@ const AttendanceOverview = () => {
         absentToday: 0,
         lateToday: 0,
     });
-    const [monthlyChartData, setMonthlyChartData] = useState<any[]>([]);
-    const [todaySummaryData, setTodaySummaryData] = useState<any[]>([]);
+    const [monthlyChartData, setMonthlyChartData] = useState<ComponentProps<typeof MonthlyAttendanceChart>["data"]>([]);
+    const [todaySummaryData, setTodaySummaryData] = useState<ComponentProps<typeof TodaySummaryCard>["data"]>([]);
     const [classTableData, setClassTableData] = useState<ClassAttendanceData[]>([]);
     const [alerts, setAlerts] = useState<AlertItem[]>([]);
 
@@ -60,7 +61,7 @@ const AttendanceOverview = () => {
         teachers: Teacher[],
         attendance: AttendanceRecord[]
     ) => {
-        const today = new Date().toISOString().split('T')[0];
+        const today = toDateKey();
 
         // Today's attendance records
         const todayAttendance = attendance.filter(rec => rec.date === today);

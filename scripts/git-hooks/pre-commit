@@ -1,0 +1,8 @@
+#!/bin/sh
+# Agents may only commit when the user explicitly allowed it (ALLOW_AI_GIT_COMMIT=1).
+. "$(dirname "$0")/_agent-env.sh"
+if is_ai_agent && [ "$ALLOW_AI_GIT_COMMIT" != "1" ]; then
+  echo "pre-commit: blocked — AI agents must stage changes and let the user commit (see AGENTS.md)." >&2
+  exit 1
+fi
+exit 0

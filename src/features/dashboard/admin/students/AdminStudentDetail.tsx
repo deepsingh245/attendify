@@ -13,8 +13,26 @@ import { Badge } from '@/components/ui/badge';
 import GlobalLoader from '@/components/ui/global-loader';
 import StatCard from '@/components/shared/StatCard';
 import { EditStudentModal } from './EditStudentModal';
-import { uploadFileToFirebaseStorage, StoragePaths } from '@/firebase/firebaseStorageUtils';
-import { successToast, dangerToast } from '@/lib/utils';
+import { uploadFileToFirebaseStorage, StoragePaths, deleteStudentFaceImage } from '@/firebase/firebaseStorageUtils';
+import { successToast, dangerToast, warningToast } from '@/lib/utils';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import { parseDateKey } from '@/lib/date';
+
+type MonthSelection = { year: number; month: number };
+
+const currentMonthSelection = (): MonthSelection => {
+  const now = new Date();
+  return { year: now.getFullYear(), month: now.getMonth() };
+};
 
 export default function AdminStudentDetail() {
   const { id } = useParams<{ id: string }>();
@@ -22,13 +40,20 @@ export default function AdminStudentDetail() {
 
   const [student, setStudent] = useState<Student | null>(null);
   const [attendance, setAttendance] = useState<AttendanceRecord[]>([]);
-  const [selectedMonth, setSelectedMonth] = useState<string>('Jan');
+  const [selectedMonth, setSelectedMonth] = useState<MonthSelection>(currentMonthSelection);
   const [loading, setLoading] = useState(true);
   const [faceUploading, setFaceUploading] = useState(false);
+  const [pendingFaceDelete, setPendingFaceDelete] = useState<string | null>(null);
+  const [faceDeleting, setFaceDeleting] = useState(false);
   const faceInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (!id) return;
+    if (!id) {
+      setLoading(false);
+      return;
+    }
+    // Ignore responses for a previous :id (fast navigation) or after unmount.
+    let ignore = false;
     const fetchStudentData = async () => {
       setLoading(true);
       try {
@@ -36,19 +61,26 @@ export default function AdminStudentDetail() {
           getStudentById(id),
           getAllAttendanceForStudent(id),
         ]);
+        if (ignore) return;
         setStudent(studentData);
         setAttendance(attendanceData || []);
-        
+
         // Default select current month
-        const currentMonth = new Date().toLocaleString('default', { month: 'short' });
-        setSelectedMonth(currentMonth);
+        setSelectedMonth(currentMonthSelection());
       } catch (err) {
+        if (ignore) return;
         console.error('Failed to load student data:', err);
+        setStudent(null);
+        setAttendance([]);
+        dangerToast('Failed to load student data.');
       } finally {
-        setLoading(false);
+        if (!ignore) setLoading(false);
       }
     };
     fetchStudentData();
+    return () => {
+      ignore = true;
+    };
   }, [id]);
 
   const year = new Date().getFullYear();
@@ -60,7 +92,7 @@ export default function AdminStudentDetail() {
     }));
 
     attendance.forEach((record) => {
-      const date = new Date(record.date);
+      const date = parseDateKey(record.date);
       if (date.getFullYear() !== year) return;
       const monthIndex = date.getMonth();
       months[monthIndex].total += 1;
@@ -80,7 +112,7 @@ export default function AdminStudentDetail() {
       key: 'date',
       header: 'Date',
       render: (r: AttendanceRecord) => {
-        const d = new Date(Number(r.date) || r.date);
+        const d = parseDateKey(Number(r.date) || r.date);
         return `${d.getDate()} (${d.toLocaleString('default', { weekday: 'short' })})`;
       }
     },
@@ -133,22 +165,36 @@ export default function AdminStudentDetail() {
     }
   };
 
+  // Remove the reference first (so recognition stops using it), then the stored file.
   const handleFaceDelete = async (urlToRemove: string) => {
     if (!student) return;
-    const updated = (student.faceImages ?? []).filter(u => u !== urlToRemove);
-    await updateStudent(student.id, { faceImages: updated });
-    setStudent(prev => prev ? { ...prev, faceImages: updated } : prev);
-    successToast('Face photo removed.');
+    setFaceDeleting(true);
+    try {
+      const updated = (student.faceImages ?? []).filter(u => u !== urlToRemove);
+      await updateStudent(student.id, { faceImages: updated });
+      setStudent(prev => prev ? { ...prev, faceImages: updated } : prev);
+      try {
+        await deleteStudentFaceImage(student.id, urlToRemove);
+        successToast('Face photo removed.');
+      } catch (err) {
+        console.error('Face photo file could not be deleted from storage:', err);
+        warningToast('Photo removed from the profile, but its file could not be deleted from storage.');
+      }
+    } catch (err) {
+      console.error('Failed to remove face photo:', err);
+      dangerToast('Failed to remove photo.');
+    } finally {
+      setFaceDeleting(false);
+      setPendingFaceDelete(null);
+    }
   };
 
   const filteredAttendance = attendance.filter((r) => {
-    try {
-      const d = new Date(r.date);
-      return d.toLocaleString('default', { month: 'short' }) === selectedMonth;
-    } catch {
-      return false;
-    }
+    const d = parseDateKey(r.date);
+    return d.getFullYear() === selectedMonth.year && d.getMonth() === selectedMonth.month;
   });
+
+  const selectedMonthLabel = `${new Date(selectedMonth.year, selectedMonth.month).toLocaleString('default', { month: 'short' })} ${selectedMonth.year}`;
 
   return (
     <div className="p-4 sm:p-6 space-y-6">
@@ -301,9 +347,11 @@ export default function AdminStudentDetail() {
                     <div key={i} className="relative group aspect-square rounded-lg overflow-hidden border border-border bg-muted/30">
                       <img src={url} alt={`Face ${i + 1}`} className="w-full h-full object-cover" />
                       <button
-                        onClick={() => handleFaceDelete(url)}
-                        className="absolute inset-0 flex items-center justify-center bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity"
+                        type="button"
+                        onClick={() => setPendingFaceDelete(url)}
+                        className="absolute inset-0 flex items-center justify-center bg-black/60 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring transition-opacity"
                         title="Remove"
+                        aria-label={`Remove face photo ${i + 1}`}
                       >
                         <Trash2 className="w-4 h-4 text-red-400" />
                       </button>
@@ -314,17 +362,47 @@ export default function AdminStudentDetail() {
             </CardContent>
           </Card>
 
+          <AlertDialog
+            open={pendingFaceDelete !== null}
+            onOpenChange={(open) => { if (!open && !faceDeleting) setPendingFaceDelete(null); }}
+          >
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Remove this face photo?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  It will no longer be used for face recognition and the image file will be deleted. This can't be undone.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel disabled={faceDeleting}>Cancel</AlertDialogCancel>
+                <AlertDialogAction
+                  disabled={faceDeleting}
+                  className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    if (pendingFaceDelete) handleFaceDelete(pendingFaceDelete);
+                  }}
+                >
+                  {faceDeleting ? 'Removing…' : 'Remove photo'}
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+
           <ChartBar
             title={`Attendance Overview (${year})`}
             description="Monthly attendance performance. Click a bar to view records."
             chartData={monthlyData.map((m) => ({ month: m.month, desktop: m.value }))}
-            onBarClick={(month) => setSelectedMonth(month)}
+            onBarClick={(month) => {
+              const monthIndex = monthlyData.findIndex((m) => m.month === month);
+              if (monthIndex >= 0) setSelectedMonth({ year, month: monthIndex });
+            }}
           />
 
           <Card>
             <CardHeader className="flex flex-row items-center justify-between">
               <div>
-                <CardTitle>{selectedMonth} Records</CardTitle>
+                <CardTitle>{selectedMonthLabel} Records</CardTitle>
                 <CardDescription>
                   Detailed daily attendance logs
                 </CardDescription>
@@ -345,7 +423,7 @@ export default function AdminStudentDetail() {
               ) : (
                 <div className="flex flex-col items-center justify-center h-40 text-muted-foreground">
                   <Calendar className="w-10 h-10 mb-3 opacity-20" />
-                  <p>No attendance records for {selectedMonth}</p>
+                  <p>No attendance records for {selectedMonthLabel}</p>
                 </div>
               )}
             </CardContent>

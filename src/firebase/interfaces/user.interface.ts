@@ -9,6 +9,8 @@ export interface AttendanceRecord {
     date: string;                // e.g. "2025-10-27"
     status: 'Present' | 'Absent' | 'Leave' | 'Late';
     classId: string;
+    markedBy?: string;           // uid of the teacher/admin who last set the status
+    markedAt?: unknown;          // Firestore server timestamp of that write
 }
 
 // ===========================

@@ -7,8 +7,9 @@ import { Label } from '@/components/ui/label'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Teacher, Student, Admin } from '@/firebase/interfaces/user.interface'
 import { Upload, MapPin, Phone, Mail, Edit2, Save, X } from 'lucide-react'
-import { dangerToast, getCachedUser } from '@/lib/utils'
-import { updateTeacherProfile } from '@/firebase/teachersUtils'
+import { dangerToast, getCachedUser, successToast } from '@/lib/utils'
+import { updateUserProfile } from '@/firebase/adminUtils'
+import { LOCAL_STORAGE_KEYS } from '@/constants/constants'
 import { uploadFileToFirebaseStorage, StoragePaths } from '@/firebase/firebaseStorageUtils';
 import GlobalLoader from '@/components/ui/global-loader'
 type CurrentUser = Teacher | Student | Admin | null
@@ -86,13 +87,12 @@ const handleSave = async () => {
     const updatedData = { ...formData };
 
     // 1. Upload profile image if provided
-    if (formData.profilePictureUrl instanceof File) {
+    if (formData.profilePictureUrl instanceof File && currentUser.role !== 'student') {
       try {
-        const role = currentUser.role;
-        const storagePath =
-          role === 'teacher' ? StoragePaths.teacherProfile(currentUser.id) :
-          role === 'admin'   ? StoragePaths.adminProfile(currentUser.id) :
-                               StoragePaths.studentProfile(currentUser.id);
+        // Students never reach here: their photo is managed by staff.
+        const storagePath = currentUser.role === 'teacher'
+          ? StoragePaths.teacherProfile(currentUser.id)
+          : StoragePaths.adminProfile(currentUser.id);
 
         const uploadResult = await uploadFileToFirebaseStorage(formData.profilePictureUrl, storagePath);
         updatedData.profilePictureUrl = uploadResult.url;
@@ -103,10 +103,26 @@ const handleSave = async () => {
       }
     }
 
-    // 2. Update teacher profile only if upload succeeded
-    await updateTeacherProfile(currentUser.id, updatedData as Partial<Teacher>);
+    // 2. Update the profile doc in the collection matching the user's role
+    //    (only editable fields are written) once the upload succeeded.
+    const saved = await updateUserProfile(currentUser.role, currentUser.id, updatedData);
 
-    // console.log("Saving profile:", updatedData);
+    // 3. Refresh local state and the cached user so the edit survives navigation.
+    const refreshedUser = { ...currentUser, ...saved } as NonNullable<CurrentUser>;
+    setCurrentUser(refreshedUser);
+    setFormData((prev) => ({ ...prev, profilePictureUrl: saved.profilePictureUrl ?? prev.profilePictureUrl }));
+    setLocalProfilePictureUrl(null);
+    try {
+      const cachedRaw = localStorage.getItem(LOCAL_STORAGE_KEYS.USER);
+      const cached = cachedRaw ? JSON.parse(cachedRaw) : null;
+      if (cached && cached.id === currentUser.id) {
+        localStorage.setItem(LOCAL_STORAGE_KEYS.USER, JSON.stringify({ ...cached, ...saved }));
+      }
+    } catch (cacheErr) {
+      console.error("Error refreshing cached user:", cacheErr);
+    }
+
+    successToast("Profile updated");
     setIsEditing(false);
 
   } catch (err) {
@@ -170,16 +186,21 @@ const handleSave = async () => {
                   {String(currentUser.userName || 'U').charAt(0).toUpperCase()}
                 </AvatarFallback>
               </Avatar>
-              {isEditing && (
-                <label className="absolute bottom-0 right-0 bg-white text-gray-900 rounded-full p-2 cursor-pointer hover:bg-gray-100 transition">
-                  <Upload className="h-4 w-4" />
+              {isEditing && currentUser.role !== 'student' && (
+                <label className="absolute bottom-0 right-0 bg-white text-gray-900 rounded-full p-2 cursor-pointer hover:bg-gray-100 transition focus-within:ring-2 focus-within:ring-ring">
+                  <Upload className="h-4 w-4" aria-hidden="true" />
                   <input
                     type="file"
                     accept="image/*"
+                    aria-label="Upload profile photo"
                     onChange={handleProfilePictureChange}
-                    className="hidden"
+                    className="sr-only"
                   />
                 </label>
+              )}
+              {isEditing && currentUser.role === 'student' && (
+                // The photo is the student's face-recognition reference, so only staff may change it.
+                <p className="mt-2 max-w-[8rem] text-xs text-white/80">Ask your teacher or admin to update your photo.</p>
               )}
             </div>
 

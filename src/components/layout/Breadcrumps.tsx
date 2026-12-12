@@ -8,14 +8,12 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb";
+import { buildBreadcrumbs } from "@/lib/navigation";
 
 const Breadcrumps = () => {
   const location = useLocation();
   const { pathname } = location;
-  // recompute breadcrumbs whenever the location changes
-  const segments = pathname
-    .split("/")
-    .filter((seg) => seg !== "dashboard" && seg !== "");
+  const crumbs = buildBreadcrumbs(pathname);
 
   return (
     <div className="w-fit px-4 py-2  h-[50px] flex items-center gap-4 ">
@@ -24,21 +22,18 @@ const Breadcrumps = () => {
           <BreadcrumbItem>
             <BreadcrumbLink to="/">Home</BreadcrumbLink>
           </BreadcrumbItem>
-          {segments.map((segment, idx) => {
-            const to = "/" + segments.slice(0, idx + 1).join("/");
-            const isLast = idx === segments.length - 1;
+          {crumbs.map((crumb, idx) => {
+            const isLast = idx === crumbs.length - 1;
             return (
-              <React.Fragment key={to}>
+              <React.Fragment key={idx}>
                 <BreadcrumbSeparator />
                 <BreadcrumbItem>
                   {isLast ? (
-                    <BreadcrumbPage>
-                      {segment.charAt(0).toUpperCase() + segment.slice(1)}
-                    </BreadcrumbPage>
+                    <BreadcrumbPage>{crumb.label}</BreadcrumbPage>
+                  ) : crumb.to ? (
+                    <BreadcrumbLink to={crumb.to}>{crumb.label}</BreadcrumbLink>
                   ) : (
-                    <BreadcrumbLink to={to}>
-                      {segment.charAt(0).toUpperCase() + segment.slice(1)}
-                    </BreadcrumbLink>
+                    <span>{crumb.label}</span>
                   )}
                 </BreadcrumbItem>
               </React.Fragment>

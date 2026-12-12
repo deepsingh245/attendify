@@ -4,9 +4,10 @@ import { getClassById, getTeacherById } from '@/firebase/teachersUtils';
 import { Class, Teacher } from '@/firebase/interfaces/user.interface';
 import { getCachedUser } from '@/lib/utils';
 import GlobalLoader from '@/components/ui/global-loader';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { Clock, Info } from 'lucide-react';
+import { Clock, Info, AlertCircle } from 'lucide-react';
 
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
 const TIME_START = '8:00 AM';
@@ -14,14 +15,20 @@ const TIME_END = '2:00 PM';
 
 export default function StudentTimetable() {
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [cls, setCls] = useState<Class | null>(null);
   const [teacher, setTeacher] = useState<Teacher | null>(null);
 
   useEffect(() => {
     const init = async () => {
       const cached = getCachedUser();
-      if (!cached?.id) return;
+      if (!cached?.id) {
+        setError('We could not find your account details. Please log in again.');
+        setLoading(false);
+        return;
+      }
       setLoading(true);
+      setError(null);
       try {
         const stud = await getStudentById(cached.id);
         if (stud?.classId) {
@@ -32,6 +39,9 @@ export default function StudentTimetable() {
             setTeacher(teacherData);
           }
         }
+      } catch (err) {
+        console.error('Error loading your timetable:', err);
+        setError('Could not load your timetable. Please try again later.');
       } finally {
         setLoading(false);
       }
@@ -40,6 +50,18 @@ export default function StudentTimetable() {
   }, []);
 
   if (loading) return <GlobalLoader show />;
+
+  if (error) {
+    return (
+      <div className="p-4 sm:p-6">
+        <Alert variant="destructive">
+          <AlertCircle className="h-4 w-4" />
+          <AlertTitle>Something went wrong</AlertTitle>
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      </div>
+    );
+  }
 
   return (
     <div className="p-4 sm:p-6 space-y-6">

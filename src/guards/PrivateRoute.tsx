@@ -20,9 +20,9 @@ const PrivateRoute = ({
     return <Navigate to="/login" replace />;
   }
 
-  // If user exists but role not allowed, send to unauthorized
+  // If user exists but role not allowed, send them to "/", which resolves to their own role home
   const role = (user as unknown as Record<string, unknown>)?.role as string | undefined;
-  if (!role || !allowedRoles.includes(role)) return <Navigate to="/unauthorized" replace />;
+  if (!role || !allowedRoles.includes(role)) return <Navigate to="/" replace />;
 
   return <Outlet />;
 };

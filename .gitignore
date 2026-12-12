@@ -23,3 +23,12 @@ template
 *.njsproj
 *.sln
 *.sw?
+
+# Graphify code graph (regenerable: graphify update .)
+graphify-out/
+
+# Personal Claude Code settings (shared rules live in .claude/settings.json)
+.claude/settings.local.json
+
+# Migration dry-run/apply reports (may contain production ids)
+scripts/migrations/out/

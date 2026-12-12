@@ -127,12 +127,13 @@ const FaceRecognition = React.forwardRef<FaceRecognitionRef, FaceRecognitionProp
         const { label, distance } = match as { label: string; distance: number };
 
         if (label !== 'unknown') {
+          // Labels are student ids; map back to the name for display.
+          const name = labeledMapRef.current?.get(label) ?? 'Unknown';
           const confidence = Math.round((1 - distance) * 100);
-          displayLabel = `${label}  ${confidence}%`;
+          displayLabel = `${name}  ${confidence}%`;
           color = distance < 0.4 ? '#16a34a' : '#d97706'; // green or amber
-          names.push(label);
-          const id = labeledMapRef.current?.get(label);
-          if (id) ids.push(id);
+          names.push(name);
+          ids.push(label);
         } else {
           names.push('unknown');
         }
@@ -251,7 +252,7 @@ const FaceRecognition = React.forwardRef<FaceRecognitionRef, FaceRecognitionProp
       {!imageSrc && (
         <Label
           htmlFor="dropzone-file"
-          className={`flex flex-col items-center justify-center w-full border-2 border-dashed rounded-lg cursor-pointer bg-muted/30 hover:bg-muted/50 transition-colors ${
+          className={`flex flex-col items-center justify-center w-full border-2 border-dashed rounded-lg cursor-pointer bg-muted/30 hover:bg-muted/50 transition-colors focus-within:ring-2 focus-within:ring-ring ${
             dragActive ? "border-blue-500" : "border-border"
           }`}
           style={{ minHeight: '300px' }}
@@ -269,7 +270,7 @@ const FaceRecognition = React.forwardRef<FaceRecognitionRef, FaceRecognitionProp
             </p>
             <p className="text-xs text-muted-foreground">PNG, JPG (MAX. 10MB)</p>
           </div>
-          <Input id="dropzone-file" type="file" className="hidden" accept="image/*" onChange={handleUpload} disabled={loading} />
+          <Input id="dropzone-file" type="file" className="sr-only" accept="image/*" onChange={handleUpload} disabled={loading} />
         </Label>
       )}
 
@@ -289,13 +290,13 @@ const FaceRecognition = React.forwardRef<FaceRecognitionRef, FaceRecognitionProp
           {/* Re-upload button overlay */}
           <label
             htmlFor="dropzone-file-replace"
-            className="absolute top-2 right-2 flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-black/60 hover:bg-black/80 text-white text-xs cursor-pointer transition-colors"
+            className="absolute top-2 right-2 flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-black/60 hover:bg-black/80 text-white text-xs cursor-pointer transition-colors focus-within:ring-2 focus-within:ring-ring"
           >
             <svg className="w-3.5 h-3.5" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 20 16">
               <path stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 13h3a3 3 0 0 0 0-6h-.025A5.56 5.56 0 0 0 16 6.5 5.5 5.5 0 0 0 5.207 5.021C5.137 5.017 5.071 5 5 5a4 4 0 0 0 0 8h2.167M10 15V6m0 0L7 9m3-3 3 3"/>
             </svg>
             Change photo
-            <input id="dropzone-file-replace" type="file" className="hidden" accept="image/*" onChange={handleUpload} />
+            <input id="dropzone-file-replace" type="file" className="sr-only" accept="image/*" onChange={handleUpload} />
           </label>
         </div>
       )}
@@ -310,6 +311,6 @@ export interface FaceRecognitionRef {
 }
 
 export interface FaceRecognitionProps {
-  studentsList: { id: string; name: string; profilePictureUrl?: string }[];
+  studentsList: { id: string; name: string; profilePictureUrl?: string; faceImages?: string[] }[];
   onRecognize: (ids: string[], detectedCount: number, undetectedCount: number) => void;
 }

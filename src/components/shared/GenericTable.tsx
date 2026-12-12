@@ -40,10 +40,13 @@ export default function GenericTable<T>({
   const total = data.length
   const totalPages = Math.max(1, Math.ceil(total / pageSize))
 
+  // Without a pager there is no way to reach later pages, so render every row.
   const paged = useMemo(() => {
+    if (!showPagination) return data
     const start = (page - 1) * pageSize
     return data.slice(start, start + pageSize)
-  }, [data, page, pageSize])
+  }, [data, page, pageSize, showPagination])
+  const rowOffset = showPagination ? (page - 1) * pageSize : 0
 
   const goPrev = () => setPage((p) => Math.max(1, p - 1))
   const goNext = () => setPage((p) => Math.min(totalPages, p + 1))
@@ -80,7 +83,7 @@ export default function GenericTable<T>({
                     const cellValue = (row as unknown as Record<string, unknown>)[col.key]
                     return (
                       <TableCell key={col.key} className={`${col.align === 'center' ? 'text-center' : ''} ${col.align === 'right' ? 'text-right' : ''}`}>
-                        {col.render ? col.render(row, (page - 1) * pageSize + idx) : cellValue as React.ReactNode}
+                        {col.render ? col.render(row, rowOffset + idx) : cellValue as React.ReactNode}
                       </TableCell>
                     )
                   })}
@@ -99,7 +102,9 @@ export default function GenericTable<T>({
 
       {showPagination && (
         <div className="flex items-center justify-between mt-3">
-          <div className="text-sm text-muted-foreground">Showing {(page - 1) * pageSize + 1} to {Math.min(page * pageSize, total)} of {total}</div>
+          <div className="text-sm text-muted-foreground">
+            {total === 0 ? "No results" : `Showing ${(page - 1) * pageSize + 1} to ${Math.min(page * pageSize, total)} of ${total}`}
+          </div>
           <div className="flex items-center gap-2">
             <Button variant="outline" size="sm" onClick={goPrev} disabled={page === 1}>Prev</Button>
             <div className="hidden sm:flex items-center gap-1">

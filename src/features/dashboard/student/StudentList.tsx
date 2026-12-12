@@ -77,32 +77,32 @@ const StudentList = () => {
     fetchData();
   }, []);
 
-  const handleAddStudent = async (values: Record<string, string>) => {
+  const handleAddStudent = async (values: Record<string, string>): Promise<boolean> => {
     try {
       // Validate required fields
       if (!values.userName || !values.email || !values.password || !values.rollNo || !values.classId) {
         dangerToast('Please fill in all required fields');
-        return;
+        return false;
       }
 
       // Validate password length
       if (values.password.length < 6) {
         dangerToast('Password must be at least 6 characters long');
-        return;
+        return false;
       }
 
       // Validate email format
       const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
       if (!emailRegex.test(values.email)) {
         dangerToast('Please enter a valid email address');
-        return;
+        return false;
       }
 
       // Validate roll number is a positive number
       const rollNo = Number(values.rollNo);
       if (isNaN(rollNo) || rollNo <= 0) {
         dangerToast('Roll number must be a positive number');
-        return;
+        return false;
       }
 
       // Create student object with all required fields from Student interface
@@ -119,8 +119,10 @@ const StudentList = () => {
       successToast('Student added successfully! They can now login with their credentials.');
       setIsAddModalOpen(false);
       fetchData(); // Refresh list
-    } catch (error: any) {
-      console.error('Error adding student:', error);
+      return true;
+    } catch (err: unknown) {
+      console.error('Error adding student:', err);
+      const error = err as { code?: string; message?: string } | null;
       
       // Provide specific error messages based on the error type
       if (error?.code === 'auth/email-already-in-use') {
@@ -132,6 +134,8 @@ const StudentList = () => {
       } else {
         dangerToast('Failed to add student. Please try again.');
       }
+      // Keep the modal open with the entered values so the admin can correct them.
+      return false;
     }
   };
 
@@ -192,10 +196,12 @@ const StudentList = () => {
       align: 'center' as const,
       render: (row: StudentStats) => (
         <button
-        onClick={()=>navigate(`/admin/students/${row.id}`)}
-          className={`rounded-md text-sm font-medium text-blue-200 cursor-pointer flex items-center justify-center`}
+          type="button"
+          onClick={()=>navigate(`/admin/students/${row.id}`)}
+          aria-label={`View ${row.name}`}
+          className={`rounded-md text-sm font-medium text-primary hover:underline cursor-pointer flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring`}
         >
-          <Eye className="inline-block mr-1 h-4 w-4" />
+          <Eye className="inline-block mr-1 h-4 w-4" aria-hidden="true" />
           View
         </button>
       ),
@@ -223,8 +229,8 @@ const StudentList = () => {
       <GlobalLoader show={loading} message="Loading students..." />
       <div className="mb-4 sm:mb-6 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-bold text-slate-200 mb-2">Student List</h1>
-          <p className="text-xs sm:text-sm text-slate-400">
+          <h1 className="text-2xl sm:text-3xl font-bold text-foreground mb-2">Student List</h1>
+          <p className="text-xs sm:text-sm text-muted-foreground">
             Overview of all students with attendance and fee payment status
           </p>
         </div>

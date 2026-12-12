@@ -14,6 +14,7 @@ import { logout } from "@/firebase/firebaseUtils";
 import { useNavigate, useLocation } from "react-router-dom";
 import { useSidebar } from "@/components/ui/sidebar";
 import { getCachedUser, getCachedUserRole } from "@/lib/utils";
+import { confirmDiscardUnsaved } from "@/lib/unsavedChanges";
 
 const NavBar = () => {
   const navigate = useNavigate();
@@ -34,6 +35,7 @@ const NavBar = () => {
   const initials = cachedUser?.userName?.charAt(0).toUpperCase() || cachedUser?.displayName?.charAt(0).toUpperCase() || 'A';
 
   const logoutHandler = () => {
+    if (!confirmDiscardUnsaved()) return;
     logout();
   };
 
@@ -46,12 +48,12 @@ const NavBar = () => {
   return (
     <div className="w-full px-2 sm:px-4 py-2 bg-background border-b border-border flex items-center justify-between gap-2 sm:gap-4">
       <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-        <Button variant="outline" size="icon" onClick={() => toggleSidebar()} className="h-8 w-8 sm:h-10 sm:w-10 md:hidden">
-          <Menu className="h-4 w-4" />
+        <Button variant="outline" size="icon" onClick={() => toggleSidebar()} className="h-8 w-8 sm:h-10 sm:w-10 md:hidden" aria-label="Open navigation">
+          <Menu className="h-4 w-4" aria-hidden="true" />
         </Button>
         {!isHomePage() && (
-          <Button variant="outline" size="icon" onClick={handleBackNavigation} className="h-8 w-8 sm:h-10 sm:w-10">
-            <ArrowLeftIcon className="h-4 w-4" />
+          <Button variant="outline" size="icon" onClick={handleBackNavigation} className="h-8 w-8 sm:h-10 sm:w-10" aria-label="Go back">
+            <ArrowLeftIcon className="h-4 w-4" aria-hidden="true" />
           </Button>
         )}
         <div className="hidden sm:block"><Breadcrumps /></div>
@@ -65,8 +67,8 @@ const NavBar = () => {
         {/* Notifications */}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon" className="h-8 w-8 sm:h-9 sm:w-9">
-              <Bell className="h-4 w-4 sm:h-5 sm:w-5 text-muted-foreground" />
+            <Button variant="ghost" size="icon" className="h-8 w-8 sm:h-9 sm:w-9" aria-label="Notifications">
+              <Bell className="h-4 w-4 sm:h-5 sm:w-5 text-muted-foreground" aria-hidden="true" />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
@@ -79,8 +81,8 @@ const NavBar = () => {
         {/* User menu */}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon" className="h-8 w-8 rounded-full p-0">
-              <div className="h-8 w-8 rounded-full bg-muted flex items-center justify-center text-sm font-medium text-muted-foreground">
+            <Button variant="ghost" size="icon" className="h-8 w-8 rounded-full p-0" aria-label="Account menu">
+              <div aria-hidden="true" className="h-8 w-8 rounded-full bg-muted flex items-center justify-center text-sm font-medium text-muted-foreground">
                 {initials}
               </div>
             </Button>

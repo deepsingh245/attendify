@@ -234,8 +234,13 @@ interface AttendanceRecord {
   classId: string
   date: string                // format: "YYYY-MM-DD" (en-CA locale)
   status: 'Present' | 'Absent' | 'Leave' | 'Late'
+  markedBy?: string           // uid of whoever last set the status
+  markedAt?: Timestamp        // server time of that write
 }
 ```
+
+### `demoAccounts/{uid}`
+Marker for public read-only demo logins (`{ role, managedBy }`), written only by `scripts/demo/setup.mjs`. Rules make these logins read-only, except demo-teacher attendance. See [docs/demo-accounts.md](docs/demo-accounts.md).
 
 ---
 
@@ -254,6 +259,7 @@ All other utils import from this file.
 - `queryCollection(collection, field, value, op?)` — single-filter query
 - `buildQuery(collection, filters[], order?, limitCount?)` — multi-filter query builder
 - `batchWrite<T>(collection, operations[])` — Firestore batch (set/update/delete)
+- Every write helper (and the Storage upload/delete helpers) first calls `assertWritable(collection)` from [src/lib/demo.ts](src/lib/demo.ts), which refuses writes in a demo session. New write paths must go through these helpers.
 
 ### [src/firebase/AttendanceUtils.ts](src/firebase/AttendanceUtils.ts)
 - `getAllAttendance()` — all records
@@ -294,7 +300,11 @@ VITE_FIREBASE_CORE_PROJECT_ID
 VITE_FIREBASE_CORE_BUCKET
 VITE_FIREBASE_CORE_MESSAGING_SENDER_ID
 VITE_FIREBASE_CORE_APP_ID
+
+# Optional public demo logins (docs/demo-accounts.md); unset = no demo buttons
+VITE_DEMO_ADMIN_EMAIL / VITE_DEMO_TEACHER_EMAIL / VITE_DEMO_STUDENT_EMAIL / VITE_DEMO_PASSWORD
 ```
+Template: [.env.example](.env.example).
 
 ---
 

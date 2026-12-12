@@ -1,5 +1,6 @@
 import { initializeApp } from 'firebase/app';
 import { getStorage, ref, uploadBytesResumable, getDownloadURL, deleteObject } from 'firebase/storage';
+import { assertWritable } from '@/lib/demo';
 
 const firebaseStorageConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_CORE_API_KEY,
@@ -23,6 +24,7 @@ export const StoragePaths = {
 };
 
 export const uploadFileToFirebaseStorage = async (file: File, destinationPath: string) => {
+  assertWritable();
   const storageRef = ref(storage, destinationPath);
   const uploadTask = uploadBytesResumable(storageRef, file);
 
@@ -47,5 +49,38 @@ export const getStorageFileUrl = async (path: string) => {
 };
 
 export const deleteStorageFile = async (path: string) => {
+  assertWritable();
   return deleteObject(ref(storage, path));
+};
+
+/**
+ * Deletes a student's extra face photo given its download URL. Only objects under
+ * that student's faces/ folder in this app's bucket are touched; anything else (an
+ * external URL, another bucket, another student's file) is left alone and reported
+ * as 'skipped'. A file that is already gone counts as deleted.
+ */
+export const deleteStudentFaceImage = async (
+  studentId: string,
+  url: string,
+): Promise<'deleted' | 'skipped'> => {
+  assertWritable();
+  let fileRef;
+  try {
+    fileRef = ref(storage, url);
+  } catch {
+    return 'skipped';
+  }
+  if (
+    !studentId ||
+    fileRef.bucket !== ref(storage).bucket ||
+    !fileRef.fullPath.startsWith(`attendify/students/${studentId}/faces/`)
+  ) {
+    return 'skipped';
+  }
+  try {
+    await deleteObject(fileRef);
+  } catch (error) {
+    if ((error as { code?: string })?.code !== 'storage/object-not-found') throw error;
+  }
+  return 'deleted';
 };

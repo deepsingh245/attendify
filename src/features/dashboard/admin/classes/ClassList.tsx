@@ -1,13 +1,13 @@
 import { useEffect, useState, useMemo } from "react";
 import { getAllClasses, addClass } from "@/firebase/adminUtils";
-import { Class, Teacher, AttendanceRecord } from "@/firebase/interfaces/user.interface";
+import { Class, Teacher } from "@/firebase/interfaces/user.interface";
 import GlobalLoader from "@/components/ui/global-loader";
 import { dangerToast, successToast } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Download, Plus, Search } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { ClassCard } from "./ClassCard";
-import AddClassModal from "./AddClassModal";
+import AddClassModal, { AddClassValues } from "./AddClassModal";
 import { getAllTeachers } from "@/firebase/teachersUtils";
 import { getAllAttendance } from "@/firebase/AttendanceUtils";
 
@@ -72,7 +72,7 @@ export const ClassList: React.FC = () => {
         fetchData();
     }, []);
     
-    const addClassHandler = async (values: { className: string, teacherId: string, room: string }) => {
+    const addClassHandler = async (values: AddClassValues): Promise<boolean> => {
         setLoading(true);
         try {
             await addClass({
@@ -82,12 +82,14 @@ export const ClassList: React.FC = () => {
             });
             successToast('Class added successfully!');
             fetchData(); // Refetch all data
+            return true;
         } catch (error) {
             if (error instanceof Error) {
                 dangerToast(`Failed to add class: ${error.message}`);
             } else {
                 dangerToast('An unexpected error occurred.');
             }
+            return false;
         } finally {
             setLoading(false);
         }
@@ -116,8 +118,8 @@ export const ClassList: React.FC = () => {
             {/* Page Header */}
             <header className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
                 <div>
-                    <h1 className="text-2xl md:text-3xl font-bold tracking-tight text-white">Classes</h1>
-                    <p className="text-sm text-slate-400 mt-1">
+                    <h1 className="text-2xl md:text-3xl font-bold tracking-tight text-foreground">Classes</h1>
+                    <p className="text-sm text-muted-foreground mt-1">
                         {allClasses.length} active classes · {allClasses.reduce((sum, c) => sum + c.students.length, 0)} students enrolled · Academic Year 2025–26
                     </p>
                 </div>
@@ -136,9 +138,10 @@ export const ClassList: React.FC = () => {
             {/* Filters */}
             <div className="flex flex-col sm:flex-row gap-4">
                 <div className="relative flex-grow">
-                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" />
+                    <Search aria-hidden="true" className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
                     <Input 
                         placeholder="Search classes or teachers..."
+                        aria-label="Search classes or teachers"
                         className="pl-10"
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
@@ -159,11 +162,31 @@ export const ClassList: React.FC = () => {
             </div>
             
             {/* Classes Grid */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-                {filteredClasses.map(classData => (
-                    <ClassCard key={classData.id} classData={classData} />
-                ))}
-            </div>
+            {!loading && filteredClasses.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-border bg-card py-12 px-4 text-center">
+                    <p className="text-muted-foreground">
+                        {allClasses.length === 0
+                            ? 'No classes yet. Use "Add Class" to create one.'
+                            : searchQuery
+                                ? `No classes match "${searchQuery}".`
+                                : 'No classes match the selected filter.'}
+                    </p>
+                    {allClasses.length > 0 && (
+                        <Button
+                            variant="link"
+                            onClick={() => { setSearchQuery(''); setActiveFilter('All Grades'); }}
+                        >
+                            Clear filters
+                        </Button>
+                    )}
+                </div>
+            ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+                    {filteredClasses.map(classData => (
+                        <ClassCard key={classData.id} classData={classData} />
+                    ))}
+                </div>
+            )}
 
             <AddClassModal 
                 isOpen={isAddModalOpen} 

@@ -9,7 +9,8 @@ const schedule = {
     FRI: ["9A", "Free", "11C"],
 };
 
-const days = ["MON", "TUE", "WED", "THU", "FRI"];
+const days = ["MON", "TUE", "WED", "THU", "FRI"] as const;
+const periodCount = Math.max(...days.map(day => schedule[day].length));
 
 export const WeeklySchedule = () => {
     return (
@@ -21,13 +22,15 @@ export const WeeklySchedule = () => {
             <CardContent>
                 <div className="grid grid-cols-5 gap-2 text-center">
                     {days.map(day => (
-                        <div key={day} className="text-xs font-bold text-slate-400">{day}</div>
+                        <div key={day} className="text-xs font-bold text-muted-foreground">{day}</div>
                     ))}
-                    {/* Flatten schedule for grid layout */}
-                    {days.flatMap(day => schedule[day as keyof typeof schedule]).map((slot, index) => (
-                        <div 
-                            key={index}
-                            className={`p-3 rounded-md text-sm ${slot !== 'Free' ? 'bg-purple-600/20 text-purple-300 font-semibold' : 'bg-slate-800/40 text-slate-500'}`}
+                    {/* Row-major grid: iterate periods (rows) outer, days (columns) inner so each column is one day */}
+                    {Array.from({ length: periodCount }, (_, period) =>
+                        days.map(day => ({ key: `${day}-${period}`, slot: schedule[day][period] ?? 'Free' }))
+                    ).flat().map(({ key, slot }) => (
+                        <div
+                            key={key}
+                            className={`p-3 rounded-md text-sm ${slot !== 'Free' ? 'bg-purple-600/20 text-purple-300 font-semibold' : 'bg-muted/50 text-muted-foreground'}`}
                         >
                             {slot}
                         </div>

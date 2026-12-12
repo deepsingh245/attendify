@@ -70,6 +70,7 @@ export const addStudent = async (studentData: Partial<Student> & { password: str
     const uid = await createAuthUser(studentData.email, studentData.password);
 
     // Step 2: Prepare student data with the UID as the document ID
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
     const { password: _pw, ...studentDataWithoutPassword } = studentData;
     const newStudent = {
       ...studentDataWithoutPassword,

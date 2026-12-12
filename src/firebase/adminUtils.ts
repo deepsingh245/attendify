@@ -16,7 +16,7 @@ export const getAdminById = async (adminId: string): Promise<Admin | null> => {
 export const getAllClasses = async () => {
   try {
     const classesCollection = await getCollection(Collections.CLASSES);
-    return classesCollection.docs.map((doc) => ({ id: doc.id, ...doc.data() })) as Class[];
+    return classesCollection.docs.map((doc) => ({ ...doc.data(), id: doc.id })) as Class[];
   } catch (error) {
     console.error("Error fetching all classes:", error);
     throw error;
@@ -42,4 +42,65 @@ export const addClass = async (classData: Omit<Class, 'id'>): Promise<string> =>
     console.error("Error adding class:", error);
     throw error;
   }
+};
+
+
+// ---------------------------------------------------------------------------
+// Self-service profile updates (ProfilePage)
+// ---------------------------------------------------------------------------
+
+export type ProfileRole = 'admin' | 'teacher' | 'student';
+
+// Only these fields may be changed from the profile page. Identity and access
+// fields (role, id, email, isActive, classes, ...) are never written from here.
+export const EDITABLE_PROFILE_FIELDS = ['phone', 'additionalEmail', 'address', 'profilePictureUrl'] as const;
+
+export type EditableProfileField = typeof EDITABLE_PROFILE_FIELDS[number];
+export type EditableProfileData = Partial<Record<EditableProfileField, string>>;
+
+const PROFILE_COLLECTIONS: Record<ProfileRole, string> = {
+  admin: Collections.ADMINS,
+  teacher: Collections.TEACHERS,
+  student: Collections.STUDENTS,
+};
+
+/** Firestore collection that holds the profile doc for `role`, or null for an unknown role. */
+export const getProfileCollection = (role: string | null | undefined): string | null =>
+  role && Object.prototype.hasOwnProperty.call(PROFILE_COLLECTIONS, role)
+    ? PROFILE_COLLECTIONS[role as ProfileRole]
+    : null;
+
+/**
+ * Keeps only the editable profile fields that hold string values. Students may not
+ * change profilePictureUrl themselves: it is their face-recognition reference.
+ */
+export const pickEditableProfileFields = (
+  data: Record<string, unknown>,
+  role?: string | null
+): EditableProfileData => {
+  const picked: EditableProfileData = {};
+  for (const field of EDITABLE_PROFILE_FIELDS) {
+    if (role === 'student' && field === 'profilePictureUrl') continue;
+    const value = data[field];
+    if (typeof value === 'string') picked[field] = value;
+  }
+  return picked;
+};
+
+/**
+ * Update the signed-in user's own profile in the collection matching their role.
+ * Returns the payload that was written so callers can refresh cached state.
+ */
+export const updateUserProfile = async (
+  role: string | null | undefined,
+  userId: string,
+  data: Record<string, unknown>
+): Promise<EditableProfileData & { updatedAt: string }> => {
+  const collectionName = getProfileCollection(role);
+  if (!collectionName) {
+    throw new Error(`Cannot update profile for unknown role "${role}"`);
+  }
+  const payload = { ...pickEditableProfileFields(data, role), updatedAt: new Date().toISOString() };
+  await updateDocument(collectionName, userId, payload);
+  return payload;
 };
